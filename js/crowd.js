@@ -1,6 +1,7 @@
 // Everything that comes in numbers: people, cars, blood, sparks and bullet trails. Each kind is one draw call.
 import * as THREE from 'three';
 import { SUN, SUN_GLSL, SKY_GLSL } from './util.js';
+import { W, G3 } from './worlds.js';
 
 function boxes(list) { // [x,y,z,w,h,d, extra...] -> merged arrays
   const p = [], n = [], e = [], i = [];
@@ -64,7 +65,7 @@ export class Humans {
         else if(id>3.5&&id<5.5) col=kind>.5?iC*.8:mix(vec3(.12,.14,.24),vec3(.3,.25,.2),h(seed+3.));
         else if(id>5.5&&id<6.5) col=kind>.5?iC*.6:mix(vec3(.06,.04,.03),vec3(.6,.42,.15),step(.75,h(seed+7.)));
         else if(id>6.5) col=vec3(.03);
-        vC=col*(vec3(.50,.36,.40)+vec3(1.65,.95,.55)*max(dot(n,sun),0.)+vec3(.10,.12,.2)*max(n.y,0.));
+        vC=col*(${G3(W.pAmb)}+${G3(W.pSun)}*max(dot(n,sun),0.)+${G3(W.pSky)}*max(n.y,0.));
         vec4 mv=viewMatrix*vec4(p,1.); vF=-mv.z; gl_Position=projectionMatrix*mv;}`,
       fragmentShader: `varying vec3 vC;varying float vF;uniform vec3 fogC;uniform float fogD;
       void main(){gl_FragColor=vec4(mix(fogC,vC,exp(-fogD*fogD*vF*vF)),1.);

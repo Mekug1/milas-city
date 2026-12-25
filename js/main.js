@@ -7,6 +7,7 @@ import { Dragon } from './dragon.js';
 import { Humans, carGeometry, carMaterial, Particles, Decals, Tracers, fogUniforms } from './crowd.js';
 import { Post } from './post.js';
 import { Sfx } from './audio.js';
+import { W, bossBeaten, picker, weather } from './worlds.js';
 
 const $ = id => document.getElementById(id), touchDevice = matchMedia('(pointer:coarse)').matches, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { H, P: PITCH, N: NB, EDGE } = City;
@@ -23,11 +24,11 @@ const cost = i => Math.round(30 * Math.pow(save.up[i] + 1, 1.6) / 5) * 5;
 
 // ---------- Renderer and world ----------
 const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: !touchDevice, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = W.exp; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .3, 1500);
-scene.fog = new THREE.FogExp2(new THREE.Color().setRGB(.62, .26, .17), .0046); fogUniforms.fogC.value = scene.fog.color; fogUniforms.fogD.value = scene.fog.density;
-scene.add(new THREE.HemisphereLight(new THREE.Color().setRGB(.85, .52, .56), new THREE.Color().setRGB(.24, .16, .24), 1.45));
-const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(1, .58, .3), 4.2); scene.add(sun, sun.target);
+scene.fog = new THREE.FogExp2(new THREE.Color().setRGB(...W.fog), W.fogD); fogUniforms.fogC.value = scene.fog.color; fogUniforms.fogD.value = scene.fog.density;
+scene.add(new THREE.HemisphereLight(new THREE.Color().setRGB(...W.hemiSky), new THREE.Color().setRGB(...W.hemiGround), W.hemiI));
+const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(...W.sunCol), W.sunI); scene.add(sun, sun.target);
 sun.castShadow = true; sun.shadow.bias = -.0006; sun.shadow.normalBias = .35; sun.shadow.camera.near = 10; sun.shadow.camera.far = 420;
 const Q = { pr: Math.min(devicePixelRatio || 1, touchDevice ? 1.5 : 2), cap: Math.min(devicePixelRatio || 1, touchDevice ? 1.6 : 2), shadows: true, acc: 0, n: 0 };
 function setShadows(on, size) { Q.shadows = on; sun.castShadow = on; if (on && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
@@ -68,7 +69,7 @@ function explode(x, y, z, sz = 1) {
   for (let i = 0; i < humans.n; i++) if (humans.state[i] < 3 && Math.hypot(humans.x[i] - x, humans.z[i] - z) < 5 * sz) fling(i, x, z, 9);
 }
 let bannerT = 0; function banner(t, sub = '', dur = 2.2) { const b = $('banner'); b.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); } b.classList.add('on'); bannerT = dur; }
-let popN = 0, popT = 0; function dna(n) { G.runDna += n; save.dna += n; popN = popT > 0 ? popN + n : n; popT = 1.3; const e = $('dnaPop'); e.textContent = '+' + popN + ' DNA'; e.classList.add('on'); }
+let popN = 0, popT = 0; function dna(n) { n = Math.round(n * W.dna); G.runDna += n; save.dna += n; popN = popT > 0 ? popN + n : n; popT = 1.3; const e = $('dnaPop'); e.textContent = '+' + popN + ' DNA'; e.classList.add('on'); }
 function aggro(h) { G.heat = Math.min(5.99, G.heat + h / (1 + G.heat * .55)); G.calm = 0; }
 
 // ---------- People ----------
@@ -151,7 +152,7 @@ function shootAt(x, y, z, dmg, chance, d, heavy) {
   if (hit) hurt(dmg * (1 + G.level * .12), tx, ty, tz);
 }
 function hurt(dmg, x, y, z, soft) {
-  const p = G.p; if (p.dead || G.mode !== 'play') return; p.hp -= dmg; G.hurt = Math.min(1, G.hurt + (soft ? .04 : .25) + dmg / p.max * 2);
+  const p = G.p; if (p.dead || G.mode !== 'play') return; dmg *= W.dmg; p.hp -= dmg; G.hurt = Math.min(1, G.hurt + (soft ? .04 : .25) + dmg / p.max * 2);
   for (let i = 0; i < (soft ? 1 : 4); i++) blood.add(x, y, z, (R() - .5) * 4, R() * 3, (R() - .5) * 4, .5, .01, .02, 1, .14 + R() * .15, 1.2, 1);
   if (p.hp <= 0) die();
 }
@@ -367,7 +368,7 @@ function updateDirector(dt) {
   G.flowT -= dt; if (G.flowT <= 0) { G.flowT = .45; City.updateFlow(p.x, p.z); }
   if (G.boss) {
     const hp = G.boss.units.reduce((a, u) => a + Math.max(0, u.hp), 0); $('boss').querySelector('i').style.transform = `scaleX(${hp / G.boss.max})`;
-    if (hp <= 0) { G.level++; const prize = 60 * G.level; dna(prize); G.gp += 14; p.hp = p.max; G.boss = null; G.nextBoss = G.eaten + 18 + G.level * 8; G.heat = 1.2; $('boss').classList.add('hide'); banner('BOSS NEDLAGT', `+${prize} DNA · niveau ${G.level + 1}`, 3.5); sfx.roar(p.s, 1); p.roarT = 0; p.roarHit = true; store(); }
+    if (hp <= 0) { G.level++; const prize = 60 * G.level; dna(prize); G.gp += 14; p.hp = p.max; G.boss = null; G.nextBoss = G.eaten + 18 + G.level * 8; G.heat = 1.2; $('boss').classList.add('hide'); banner('BOSS NEDLAGT', `+${Math.round(prize * W.dna)} DNA · niveau ${G.level + 1}`, 3.5); sfx.roar(p.s, 1); p.roarT = 0; p.roarHit = true; store(); const nw = bossBeaten(G.level); if (nw) { drawPlace(); setTimeout(() => { if (G.mode === 'play') banner('NYT STED ÅBNET', nw.name + ' · rejs dertil fra menuen', 4.5); }, 3700); } }
   } else if (G.eaten >= G.nextBoss && !p.dead) startBoss();
   G.spawnT -= dt; if (G.spawnT > 0 || p.dead) return; G.spawnT = 1.6;
   const L = Math.floor(G.heat); let pol = 0, sol = 0; for (let i = CIV; i < h.n; i++) if (h.state[i] === 2) h.kind[i] === 1 ? pol++ : sol++;
@@ -486,8 +487,9 @@ function drawShop() {
   $('ups').innerHTML = UPS.map((u, i) => { const lv = save.up[i], full = lv >= u.max, c = cost(i); return `<div class="up" style="margin-bottom:calc(var(--u)*.9)"><h2>${u.name}</h2><p>${u.text}</p><div class="pips">${Array.from({ length: u.max }, (_, k) => `<i class="${k < lv ? 'on' : ''}"></i>`).join('')}</div><button data-i="${i}" id="up${i}" ${full || save.dna < c ? 'disabled' : ''}>${full ? 'FULD' : `KØB<small>${c} DNA</small>`}</button></div>`; }).join('');
 }
 $('ups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const i = +b.dataset.i, c = cost(i); if (save.dna < c) return; save.dna -= c; save.up[i]++; store(); sfx.init(); sfx.ui(); if (i === 0) sfx.roar(sizeNow(), .5, true); G.p.max = maxHp(G.p.s); G.p.hp = G.p.max; drawShop(); });
+const drawPlace = picker($, () => { sfx.init(); sfx.ui(); }); let wx = null; // the place picker in the menu, and the weather of this place
 function show(id, on) { $(id).classList.toggle('hide', !on); }
-function toMenu() { resetRun(); G.mode = 'menu'; G.menuTo = 1; show('menu', true); show('hud', false); show('dead', false); show('paused', false); drawShop(); store(); sfx.loops(0, 0, 0); }
+function toMenu() { resetRun(); G.mode = 'menu'; G.menuTo = 1; show('menu', true); show('hud', false); show('dead', false); show('paused', false); drawShop(); drawPlace(); store(); sfx.loops(0, 0, 0); }
 function startGame() { if (G.mode !== 'menu') return; sfx.init(); sfx.mute(save.mute); G.mode = 'play'; G.menuTo = 0; show('menu', false); show('hud', true); const p = G.p; p.roarT = 0; p.roarHit = false; p.roarCd = 3; sfx.roar(p.s, 1); banner('ÆD DEM ALLE', 'Jo mere du æder, jo større bliver du', 2.6); }
 $('start').addEventListener('click', startGame);
 $('revive').addEventListener('click', () => { resetRun(); show('dead', false); show('hud', true); G.mode = 'play'; G.p.roarT = 0; G.p.roarHit = false; sfx.roar(G.p.s, 1); });
@@ -529,7 +531,7 @@ function step(dt) {
   G.t += dt; if (G.mode === 'pause' || G.mode === 'load') return;
   updatePlayer(dt); updateHumans(dt); const siren = updateCars(dt); let tank = 0, heli = 0;
   if (G.mode === 'play' || G.mode === 'dead') { if (G.mode === 'play') updateDirector(dt); tank = updateTanks(dt); heli = updateHelis(dt); updateDragon(dt); sfx.loops(heli * .5, siren * .05, tank * .12); }
-  updateRubble(dt); blood.update(dt, (x, z) => City.floorY(x, z, 1)); fire.update(dt, () => -1); tracers.update(dt); humans.commit(); updateCamera(dt); updateHud(dt); city.T.value = G.t;
+  updateRubble(dt); blood.update(dt, (x, z) => City.floorY(x, z, 1)); fire.update(dt, () => -1); tracers.update(dt); humans.commit(); updateCamera(dt); updateHud(dt); city.T.value = G.t; if (wx) wx.tick(dt);
 }
 function frame(now) {
   requestAnimationFrame(frame); if (api.manual) return; const ms = Math.min(now - last, 100); last = now; step(Math.min(ms / 1000, .05)); post.render(scene, camera);
@@ -541,7 +543,7 @@ const api = window.milas = { sfx, Sfx, get dragon() { return dragon; }, City, sp
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('40px "Bowlby One"'), document.fonts.load('600 27px "Barlow Condensed"')]), new Promise(r => setTimeout(r, 1800))]); } catch (e) { }
   city = City.buildCity(scene, noiseTexture()); mapImg = City.drawMap(512);
-  scene.add(humans.mesh, carMesh, lightbar, decals.mesh, blood.mesh, fire.mesh, tracers.mesh);
+  scene.add(humans.mesh, carMesh, lightbar, decals.mesh, blood.mesh, fire.mesh, tracers.mesh); wx = weather(pxU, touchDevice); if (wx) scene.add(wx);
   for (let i = 0; i < NCAR; i++) { const c = { i, state: 3, tm: 0, x: 0, z: 0, yaw: 0 }; cars.push(c); carMesh.setColorAt(i, CC.set('#fff')); }
   dragonModel = new Dragon(); resetRun(); for (const c of cars) placeCar(c, true); for (let i = 0; i < CIV; i++) if (!spawnCiv(i, true)) { humans.state[i] = 9; humans.tm[i] = R() * 2; }
   sfx.init(); // decodes the recordings before the first tap; the tap on Start then switches the sound on

@@ -1,5 +1,6 @@
 // Shared maths, random numbers and the mesh generator used for every body in the game.
 import * as THREE from 'three';
+import { W, G3 } from './worlds.js';
 
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -16,12 +17,12 @@ export const pick = (a, r = R) => a[Math.floor(r() * a.length)];
 export const SKY_GLSL = `
 vec3 skyCol(vec3 d){
   float h=max(d.y,0.);
-  vec3 c=mix(vec3(1.0,.42,.17),vec3(.62,.20,.20),smoothstep(0.,.22,h));
-  c=mix(c,vec3(.16,.13,.22),smoothstep(.16,.75,h));
+  vec3 c=mix(${G3(W.sky.hor)},${G3(W.sky.mid)},smoothstep(0.,.22,h));
+  c=mix(c,${G3(W.sky.top)},smoothstep(.16,.75,h));
   float s=max(dot(d,SUN),0.);
-  return c+vec3(1.,.5,.2)*(pow(s,8.)*.55+pow(s,90.)*.9);
+  return c+${G3(W.sky.glow)}*(pow(s,8.)*.55+pow(s,90.)*.9);
 }`;
-export const SUN = new THREE.Vector3(-0.62, 0.42, 0.66).normalize();
+export const SUN = new THREE.Vector3(...W.sun).normalize();
 export const SUN_GLSL = `const vec3 SUN=vec3(${SUN.x.toFixed(4)},${SUN.y.toFixed(4)},${SUN.z.toFixed(4)});\n`;
 
 // ---- Body generator: rounded cones melted together, then skinned to bones by distance ----

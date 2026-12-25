@@ -71,9 +71,9 @@ const LIST = [
 
 // ---------- Which places are open, and which one we are in ----------
 const KEY = 'milas-city-worlds';
-const state = { open: ['city'], at: 'city' };
+const state = { open: ['city'], at: 'city', beat: {} };   // beat: bosses beaten in each place, over all lives
 // Kept in three places (saved data, this tab, the page address), so travelling still works where saving is switched off.
-const take = raw => { try { const s = JSON.parse(raw || '{}'); for (const id of s.open || []) if (LIST.some(w => w.id === id) && !state.open.includes(id)) state.open.push(id); if (s.at) state.at = s.at; } catch (e) { } };
+const take = raw => { try { const s = JSON.parse(raw || '{}'); for (const id of s.open || []) if (LIST.some(w => w.id === id) && !state.open.includes(id)) state.open.push(id); if (s.at) state.at = s.at; for (const k in s.beat || {}) state.beat[k] = Math.max(state.beat[k] || 0, +s.beat[k] || 0); } catch (e) { } };
 try { take(localStorage.getItem(KEY)); } catch (e) { }
 try { take(sessionStorage.getItem(KEY)); } catch (e) { }
 const fromHash = (/[#&]w=([a-z]+)/.exec(location.hash) || [])[1], hashOpen = (/[#&]o=([a-z,]+)/.exec(location.hash) || [])[1];
@@ -81,10 +81,10 @@ if (hashOpen) take(JSON.stringify({ open: hashOpen.split(',') }));
 const keep = () => { const j = JSON.stringify(state); try { localStorage.setItem(KEY, j); } catch (e) { } try { sessionStorage.setItem(KEY, j); } catch (e) { } };
 const isOpen = w => state.open.includes(w.id);
 export const W = LIST.find(w => w.id === (fromHash || state.at) && isOpen(w)) || CITY;
-export const need = w => w.i;                       // bosses to beat in one life in the place before, to open this one
+export const need = w => w.i;                       // bosses to beat in the place before, counted over all lives, to open this one
 // Called when a boss falls. Returns the place that just opened, if any.
 export function bossBeaten(level) {
-  const next = LIST[W.i + 1]; if (!next || isOpen(next) || level < need(next)) return null;
+  state.beat[W.id] = (state.beat[W.id] || 0) + 1; keep(); const next = LIST[W.i + 1]; if (!next || isOpen(next) || state.beat[W.id] < need(next)) return null;
   state.open.push(next.id); keep(); return next;
 }
 function travel(w) {
@@ -96,7 +96,7 @@ function travel(w) {
 export function picker($, click) {
   let shown = W.i; const draw = () => {
     const w = LIST[shown], open = isOpen(w), prev = LIST[shown - 1]; $('plName').textContent = w.name; $('place').classList.toggle('locked', !open);
-    $('plTxt').textContent = open ? w.tag + (w.i ? ` DNA ×${String(w.dna).replace('.', ',')}, men hæren slår hårdere.` : '') : `Låst. Nedlæg ${need(w)} ${need(w) === 1 ? 'boss' : 'bosser'} i ét liv i ${prev.name}.`;
+    $('plTxt').textContent = open ? w.tag + (w.i ? ` DNA ×${String(w.dna).replace('.', ',')}, men hæren slår hårdere.` : '') : `Låst. Nedlæg ${need(w)} ${need(w) === 1 ? 'boss' : 'bosser'} i alt i ${prev.name}. Du har nedlagt ${Math.min(state.beat[prev.id] || 0, need(w))} af ${need(w)}.`;
     const go = $('plGo'); go.hidden = !open || w === W; $('plHere').hidden = w !== W; $('plPrev').disabled = shown === 0; $('plNext').disabled = shown === LIST.length - 1;
     $('plDots').innerHTML = LIST.map((x, k) => `<i class="${k === shown ? 'on' : ''}${isOpen(x) ? '' : ' lock'}"></i>`).join('');
   };
@@ -131,4 +131,4 @@ export function weather(pxU, small) {
       void main(){ vec2 q=gl_PointCoord-.5; float d=${k.streak ? 'max(abs(q.x)*9.,abs(q.y)*2.)' : 'length(q)*2.'}; float g=clamp(1.-d,0.,1.); gl_FragColor=vec4(${glsl(k.col)},g*a*${F1(k.a)}); }` }));
   m.frustumCulled = false; m.renderOrder = 6; m.tick = dt => { u.t.value += dt; }; return m;
 }
-try { window.milasWorlds = { LIST, state, W, openAll() { state.open = LIST.map(w => w.id); keep(); }, reset() { state.open = ['city']; state.at = 'city'; keep(); }, travel }; } catch (e) { }
+try { window.milasWorlds = { LIST, state, W, openAll() { state.open = LIST.map(w => w.id); keep(); }, reset() { state.open = ['city']; state.at = 'city'; state.beat = {}; keep(); }, travel }; } catch (e) { }

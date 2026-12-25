@@ -10,6 +10,16 @@ const BONES = [
   ['thighR', 0, -.4, 1.5, .05], ['shinR', 11, -.44, .9, .3], ['footR', 12, -.44, .32, -.12],
   ['armL', 1, .3, 1.5, 1.05], ['armR', 1, -.3, 1.5, 1.05]];
 const P = (a, b, ra, rb, bone, reg = 0) => ({ a, b, ra, rb, bone, reg });
+// Skins to choose from in the menu. Colours are light values, not screen values. sv: stripe frequency, from, to, strength.
+export const SKINS = [
+  { id: 'classic', name: 'KLASSISK', base: [.36, .31, .14], belly: [.70, .60, .40], crest: [.36, .15, .07], stripe: [.05, .045, .03], sv: [6.3, -.55, .25, .92], eye: [1.5, .62, .03] },
+  { id: 'blood', name: 'BLODRØD', base: [.42, .045, .035], belly: [.62, .42, .32], crest: [.10, .015, .015], stripe: [.035, .008, .008], sv: [6.3, -.55, .25, .95], eye: [1.7, 1.3, .15] },
+  { id: 'night', name: 'NATSORT', base: [.04, .04, .055], belly: [.15, .14, .19], crest: [.2, .03, .26], stripe: [.17, .03, .24], sv: [5.2, -.6, .3, .8], eye: [2.2, .08, .08], gloss: .5 },
+  { id: 'ice', name: 'ISHVID', base: [.70, .77, .82], belly: [.9, .9, .88], crest: [.32, .52, .7], stripe: [.27, .42, .6], sv: [6.3, -.5, .3, .85], eye: [.15, 1.4, 2.1] },
+  { id: 'toxic', name: 'GIFTGRØN', base: [.22, .58, .05], belly: [.75, .7, .14], crest: [.04, .2, .04], stripe: [.015, .035, .015], sv: [8, -.6, .25, 1], eye: [2.1, .25, 1.6] },
+  { id: 'lava', name: 'LAVA', base: [.045, .035, .035], belly: [.11, .06, .045], crest: [.3, .05, .02], stripe: [.5, .12, .012], sv: [9, -.9, .0, 1], eye: [2.4, 1.1, .1], glow: .9 },
+  { id: 'gold', name: 'GULD', base: [.72, .54, .11], belly: [.9, .8, .42], crest: [.6, .36, .06], stripe: [.45, .28, .05], sv: [6.3, -.5, .3, .6], eye: [.25, 1.7, .6], gloss: .45 },
+  { id: 'tiger', name: 'TIGER', base: [.82, .35, .045], belly: [.86, .8, .7], crest: [.78, .3, .04], stripe: [.018, .016, .016], sv: [9.5, -.75, .2, 1], eye: [.5, 1.7, .3] }];
 
 function geometry() {
   const prims = [
@@ -47,7 +57,7 @@ function geometry() {
     const y = z > 1.15 ? 2.12 + (z - 1.15) * 1.45 : z > .5 ? 2.2 - (1.15 - z) * .05 : z > -.3 ? 2.14 - (.5 - z) * .1 : 2.02 - (-.3 - z) * .19;
     addPart(B, spine, mat(0, y - .01, z, -.5, 0, 0, 1.25 - k * .04, 1.7 - k * .055), bone, 1);
   }
-  const N = B.pos.length / 3, col = new Float32Array(N * 3), blood = new Float32Array(N), skin = new Float32Array(N), r = rng(5);
+  const N = B.pos.length / 3, col = new Float32Array(N * 3), blood = new Float32Array(N), skin = new Float32Array(N), pal = new Float32Array(N * 3), r = rng(5);
   const hash = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
   for (let i = 0; i < N; i++) {
     const x = B.pos[i * 3], y = B.pos[i * 3 + 1], z = B.pos[i * 3 + 2], ny = B.nor[i * 3 + 1], reg = B.reg[i]; let c;
@@ -55,7 +65,7 @@ function geometry() {
     else {
       const belly = smooth(.15, -.75, ny) * smooth(-2.6, -1, z), back = smooth(.1, .85, ny), crest = smooth(1.75, 2.2, z) * smooth(.1, .8, ny), n = .9 + .2 * hash(Math.round(x * 14), Math.round(y * 14), Math.round(z * 14));
       c = [.36, .31, .14].map((v, k) => ((v * (1 - back * .3) * (1 - crest) + [.36, .15, .07][k] * crest) * (1 - belly) + [.70, .60, .40][k] * belly) * n);
-      skin[i] = 1;
+      skin[i] = 1; pal.set([belly, back, crest], i * 3);
       const mouth = (i >= jawFrom && i < softEnd && ny > .45 && z > 1.8) || (i < jawFrom && ny < -.55 && z > 1.82 && y < 2.4);
       if (mouth) { c = [.42, .06, .07]; skin[i] = 0; }
     }
@@ -63,7 +73,7 @@ function geometry() {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aBlood', new THREE.BufferAttribute(blood, 1)); g.setAttribute('aSkin', new THREE.BufferAttribute(skin, 1));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aBlood', new THREE.BufferAttribute(blood, 1)); g.setAttribute('aSkin', new THREE.BufferAttribute(skin, 1)); g.setAttribute('aPal', new THREE.BufferAttribute(pal, 3));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(B.bones, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(B.wts, 4));
   g.setIndex(B.idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.5, -.3), 4.5);
   return g;
@@ -73,12 +83,16 @@ export class Dino {
   constructor() {
     this.blood = { value: 0 };
     const m = skinMaterial({ blood: this.blood, stripe: [6.3, -.55, .25, .92], stripeCol: [.05, .045, .03], scales: .95 });
-    this.mesh = new THREE.SkinnedMesh(geometry(), m); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+    this.mat = m; this.mesh = new THREE.SkinnedMesh(geometry(), m); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     const bones = BONES.map(b => { const o = new THREE.Bone(); o.name = b[0]; return o; });
     BONES.forEach((b, i) => { const p = b[1] < 0 ? [0, 0, 0] : BONES[b[1]].slice(2); bones[i].position.set(b[2] - p[0], b[3] - p[1], b[4] - p[2]); if (b[1] >= 0) bones[b[1]].add(bones[i]); });
     this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones));
     this.b = Object.fromEntries(bones.map(o => [o.name, o])); this.phase = 0; this.t = 0; this.stepSide = 0;
     this.root = new THREE.Group(); this.root.add(this.mesh);
+  }
+  setSkin(i) { // picks one of SKINS; 0 is the look the body was painted with
+    const k = SKINS[i] || SKINS[0], U = this.mat.userData.U; U.uPal.value = 1; U.uBase.value.set(...k.base); U.uBelly.value.set(...k.belly); U.uCrest.value.set(...k.crest); U.uEye.value.set(...k.eye);
+    U.uStripeCol.value.set(...k.stripe); U.uStripe.value.set(...k.sv); U.uGlow.value = k.glow || 0; U.uGloss.value = k.gloss || 0; this.skin = SKINS.indexOf(k);
   }
   // st: {speedN (speed / size), bite 0..1 or -1, roar 0..1 or -1, dead 0..1, turn, air, sprint}
   update(dt, st, onStep) {

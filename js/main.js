@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff, smooth, R, pick, noiseTexture, SUN } from './util.js';
 import * as City from './city.js';
 import { Dino } from './dino.js';
+import { initSkins } from './skinui.js';
 import { Dragon } from './dragon.js';
 import { Humans, carGeometry, carMaterial, Particles, Decals, Tracers, fogUniforms } from './crowd.js';
 import { Post } from './post.js';
@@ -41,7 +42,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-const sfx = new Sfx(), dino = new Dino(); scene.add(dino.root);
+const sfx = new Sfx(), dino = new Dino(); scene.add(dino.root); initSkins(dino, save, store, () => { sfx.init(); sfx.ui(); });
 const CIV = touchDevice ? 210 : 320, ARMED = 28, humans = new Humans(CIV + ARMED), blood = new Particles(1400, false, pxU), fire = new Particles(500, true, pxU), decals = new Decals(220), tracers = new Tracers(48);
 humans.n = CIV + ARMED; humans.state.fill(9); const female = new Uint8Array(humans.max); // who screams with which voice
 blood.onLand = (x, y, z, s) => { if (s > .2 && R() < .3) decals.add(x, y, z, .5 + R() * 1.4); };

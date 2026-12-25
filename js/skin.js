@@ -21,15 +21,18 @@ function scaleTexture() { // a tiling sheet of reptile scales: red is height (cr
 export function skinMaterial(o = {}) {
   N.value ??= noiseTexture(); S.value ??= scaleTexture();
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide });
-  const U = { uBlood: o.blood || { value: 0 }, uN: N, uS: S, uSc: { value: o.scales || 1.3 }, uStripe: { value: new THREE.Vector4(...(o.stripe || [0, 0, 1, 0])) }, uStripeCol: { value: new THREE.Vector3(...(o.stripeCol || [0, 0, 0])) } };
+  const U = { uBlood: o.blood || { value: 0 }, uN: N, uS: S, uSc: { value: o.scales || 1.3 }, uStripe: { value: new THREE.Vector4(...(o.stripe || [0, 0, 1, 0])) }, uStripeCol: { value: new THREE.Vector3(...(o.stripeCol || [0, 0, 0])) },
+    uPal: { value: 0 }, uBase: { value: new THREE.Vector3() }, uBelly: { value: new THREE.Vector3() }, uCrest: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uGlow: { value: 0 }, uGloss: { value: 0 } };
+  m.userData.U = U; // a chosen skin sets these: with uPal on, the body colours come from the palette instead of the baked ones
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBlood,aSkin;uniform float uBlood;varying vec3 vRest,vRN;varying float vWet,vSkin;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvWet=clamp(aBlood*uBlood,0.,1.);vSkin=aSkin;vRest=position;vRN=normal;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBlood,aSkin;attribute vec3 aPal;uniform float uBlood;varying vec3 vRest,vRN,vPal;varying float vWet,vSkin;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvWet=clamp(aBlood*uBlood,0.,1.);vSkin=aSkin;vRest=position;vRN=normal;vPal=aPal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRest,vRN;varying float vWet,vSkin;uniform sampler2D uN,uS;uniform float uSc;uniform vec4 uStripe;uniform vec3 uStripeCol;
+      varying vec3 vRest,vRN,vPal;varying float vWet,vSkin;uniform sampler2D uN,uS;uniform float uSc,uPal,uGlow,uGloss;uniform vec4 uStripe;uniform vec3 uStripeCol,uBase,uBelly,uCrest,uEye;
       ${SUN_GLSL}${SKY_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      if(uPal>.5&&vSkin>.5) diffuseColor.rgb=mix(mix(uBase*(1.-vPal.y*.3),uCrest,vPal.z),uBelly,vPal.x);
       vec3 rn=normalize(vRN),an=rn*rn; vec3 rp=vRest*uSc; vec3 fw3=fwidth(rp); float det=1.-smoothstep(.005,.014,max(fw3.x,max(fw3.y,fw3.z)));
       vec4 tx=texture2D(uS,rp.zy)*an.x+texture2D(uS,rp.xz)*an.y+texture2D(uS,rp.xy)*an.z;
       float fb=texture2D(uN,vRest.zy*.11+vRest.x*.07).r, skin=step(.5,vSkin), sc=mix(.8,tx.r,det), tn=mix(.5,tx.g,det);
@@ -44,14 +47,15 @@ export function skinMaterial(o = {}) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       vec3 Vv=normalize(vViewPosition);
       #if NUM_DIR_LIGHTS > 0
-      { vec3 Hh=normalize(directionalLights[0].direction+Vv); float sp=pow(max(dot(normal,Hh),0.),mix(26.,80.,wet))*mix(.10+.16*sc,.9,wet);
+      { vec3 Hh=normalize(directionalLights[0].direction+Vv); float sp=pow(max(dot(normal,Hh),0.),mix(26.,80.,wet))*mix((.10+.16*sc)*(1.+uGloss*4.),.9,wet);
         totalEmissiveRadiance+=directionalLights[0].color*sp*.4;
         vec3 Ld=directionalLights[0].direction; float thin=step(.2,vSkin)*step(vSkin,.3), edge=1.-max(dot(normal,Vv),0.), back=pow(max(dot(Vv,-Ld),0.),2.);
         totalEmissiveRadiance+=directionalLights[0].color*(vec3(.95,.22,.10)*back*edge*edge*.13*step(.5,vSkin)+vColor.rgb*vec3(2.4,.9,.5)*abs(dot(normal,Ld))*thin*.5); }
       #endif
       { float fr=pow(1.-max(dot(normal,Vv),0.),3.); vec3 rd=inverseTransformDirection(reflect(-Vv,normal),viewMatrix); rd.y=abs(rd.y);
         totalEmissiveRadiance+=min(skyCol(normalize(rd)),vec3(1.2))*fr*(.20+.45*wet); }
-      if(vSkin<-.5) totalEmissiveRadiance+=vColor.rgb*1.6;`);
+      if(vSkin<-.5) totalEmissiveRadiance+=mix(vColor.rgb,uEye,uPal)*1.6;
+      totalEmissiveRadiance+=uStripeCol*st*uGlow*(1.-wet)*(.7+.6*sc);`);
   };
   return m;
 }

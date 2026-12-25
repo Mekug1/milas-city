@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clamp, damp, angDiff, smooth, R } from './util.js';
 import { W, visiting, goVisit, bossBeaten } from './worlds.js';
 
-const VER = 1, ABC = 'ABCDEFGHJKLMNPRSTUVXYZ23456789', PRE = 'milas-city-v1-', TAU = Math.PI * 2;
+const VER = 2, ABC = 'ABCDEFGHJKLMNPRSTUVXYZ23456789', PRE = 'milas-city-v1-', TAU = Math.PI * 2;
 const SND = ['scream', 'squish', 'crunch', 'carSmash', 'buildingHit', 'metal', 'roar'], QUIET = [...SND, 'shot', 'boom', 'collapse'];
 const DST = ['dive', 'ground', 'bite', 'breath', 'takeoff', 'strafe', 'hover', 'dead'];
 const r1 = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v, r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
@@ -136,12 +136,11 @@ export class Net {
     this.role = 0; this.code = ''; try { if (k) k.close(); } catch (e) { } try { if (p) p.destroy(); } catch (e) { }
     this.view = 'pick'; if (!quiet) this.say('');
   }
-  newQ() { return { x: 0, y: 0, z: 0, yaw: 0, s: 1, tx: 0, ty: 0, tz: 0, tyaw: 0, ts: 1, vx: 0, vz: 0, speed: 0, biteT: -1, roarT: -1, dead: 0, deadK: 0, hp: 100, max: 100, hpF: 1, on: false, ground: true, str: 0, streak: 0, streakT: 0, fresh: true, maxCiv: 210, maxCar: 34, drip: 0, vy: 0, roarCd: 0 }; }
+  newQ() { return { x: 0, y: 0, z: 0, yaw: 0, s: 1, tx: 0, ty: 0, tz: 0, tyaw: 0, ts: 1, vx: 0, vz: 0, speed: 0, biteT: -1, roarT: -1, dead: 0, deadK: 0, hp: 100, max: 100, hpF: 1, on: false, ground: true, str: 0, skin: 0, streak: 0, streakT: 0, fresh: true, maxCiv: 210, maxCar: 34, drip: 0, vy: 0, roarCd: 0 }; }
   friendIn() {
-    const c = this.c; if (!this.fd) { // the friend's dinosaur is the same animal in another colour
-      const d = this.fd = new c.Dino(), col = d.mesh.geometry.attributes.color, sk = d.mesh.geometry.attributes.aSkin;
-      for (let i = 0; i < col.count; i++) if (sk.getX(i) > .5) { const r = col.getX(i), g = col.getY(i), b = col.getZ(i); col.setXYZ(i, g * .5 + b * .3, g * .62 + r * .3, r * .95 + g * .55 + .04); }
-      col.needsUpdate = true;
+    const c = this.c; if (!this.fd) { // the friend's dinosaur wears the skin the friend chose
+      const d = this.fd = new c.Dino(), m = new THREE.Mesh(new THREE.ConeGeometry(.2, .46, 4), new THREE.MeshBasicMaterial({ color: 0x5dff8f, fog: false }));
+      m.rotation.x = Math.PI; m.position.set(0, 3.75, .7); d.root.add(m); this.mark = m;   // a green arrow over the friend, so two dinosaurs in the same skin can be told apart
     }
     this.fd.blood.value = 0; this.fd.root.visible = false; c.scene.add(this.fd.root);
   }
@@ -163,6 +162,7 @@ export class Net {
     q.deadK = q.dead ? Math.min(1, q.deadK + dt * 1.6) : 0; if (q.streakT > 0) { q.streakT -= dt; if (q.streakT <= 0) q.streak = 0; }
     const f = this.fd; if (!f) return; f.root.visible = q.on; if (!q.on) return;
     f.blood.value = Math.max(0, f.blood.value - dt * .012); if (q.dead) f.blood.value = 0;
+    if (f.setSkin && f.skin !== q.skin) f.setSkin(q.skin); if (this.mark) { this.mark.rotation.y += dt * 2.5; this.mark.visible = !q.dead; }
     f.root.position.set(q.x, q.y, q.z); f.root.rotation.y = q.yaw; f.root.scale.setScalar(q.s);
     const d = Math.hypot(p.x - q.x, p.z - q.z);
     f.update(dt, { speedN: q.speed / q.s, bite: q.biteT, roar: q.roarT, dead: q.dead ? smooth(0, 1, q.deadK) : 0, turn: 0, air: !q.ground }, () => { if (d < 55 && (G.mode === 'play' || G.mode === 'dead')) c.sfx.step(q.s, .7 * clamp(1 - d / 55, 0, 1)); });
@@ -185,14 +185,14 @@ export class Net {
         const ch = this.conn && this.conn.dataChannel; if (!ch || ch.bufferedAmount < 150000) this.snapshot();
       }
     } else {
-      if (this.sendT <= 0) { this.sendT = 1 / 15; const p = G.p; this.send(['p', r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.s), r2(p.vx), r2(p.vz), r2(p.biteT), r2(p.roarT), p.dead ? 1 : 0, r2(clamp(p.hp / p.max, 0, 1)), Math.round(p.max), (G.mode === 'play' || G.mode === 'dead' ? 1 : 0) | (p.ground ? 2 : 0), c.save.up[2]]); }
+      if (this.sendT <= 0) { this.sendT = 1 / 15; const p = G.p; this.send(['p', r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.s), r2(p.vx), r2(p.vz), r2(p.biteT), r2(p.roarT), p.dead ? 1 : 0, r2(clamp(p.hp / p.max, 0, 1)), Math.round(p.max), (G.mode === 'play' || G.mode === 'dead' ? 1 : 0) | (p.ground ? 2 : 0), c.save.up[2], c.save.skin | 0]); }
       if (performance.now() - this.lastSnap > 2500 && G.mode === 'play') { this.waitT -= dt; if (this.waitT <= 0) { this.waitT = 3; c.fn.banner('VENTER PÅ DIN VEN', 'Byen står stille, til din ven er tilbage i spillet', 2.6); } } else this.waitT = 0;
     }
     this.hudT -= dt; if (this.hudT <= 0) { this.hudT = .2; const e = c.$('friend'); e.hidden = G.mode !== 'play' && G.mode !== 'dead'; c.$('frTxt').textContent = !q.on ? 'er i menuen' : q.dead ? 'er nedlagt' : c.fmt(2.7 * q.s) + ' m'; e.querySelector('i').style.transform = `scaleX(${q.on && !q.dead ? q.hpF : 0})`; }
   }
 
   // ---------- Host: what the friend sends ----------
-  onState(m) { const q = this.q; this.setQ(m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[11], !!(m[13] & 1), !!(m[13] & 2), !!m[10]); q.max = Math.max(1, m[12] || 100); q.str = clamp(m[14] | 0, 0, 8); }
+  onState(m) { const q = this.q; this.setQ(m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[11], !!(m[13] & 1), !!(m[13] & 2), !!m[10]); q.max = Math.max(1, m[12] || 100); q.str = clamp(m[14] | 0, 0, 8); q.skin = m[15] | 0; }
   onAct(m) {
     const c = this.c, q = this.q; if (!q.on || q.dead || this.actor) return;
     if (m[1] === 'bite' || m[1] === 'roar') { q.x = m[2]; q.y = m[3]; q.z = m[4]; q.yaw = m[5]; q.s = clamp(+m[6] || 1, .5, 12); this.act(() => m[1] === 'bite' ? c.fn.resolveBite() : c.fn.roarBlast()); }
@@ -212,7 +212,7 @@ export class Net {
     const u8 = v => { dv.setUint8(o, v); o += 1; }, u16 = v => { dv.setUint16(o, v, true); o += 2; }, pos = v => { dv.setInt16(o, Math.round(clamp(v, -327, 327) * 100), true); o += 2; }, f32 = v => { dv.setFloat32(o, v, true); o += 4; };
     const ang = a => u8(Math.round(((a % TAU + TAU) % TAU) / TAU * 256) & 255), frac = v => u8(Math.round(clamp(v, 0, 1) * 255));
     u8(1); u16(this.seq = (this.seq + 1) & 65535);
-    f32(p.x); f32(p.y); f32(p.z); f32(p.yaw); f32(p.s); f32(p.vx); f32(p.vz); f32(p.biteT); f32(p.roarT); frac(p.hp / p.max); u8((G.mode === 'play' || G.mode === 'dead' ? 1 : 0) | (p.ground ? 2 : 0) | (p.dead ? 4 : 0));
+    f32(p.x); f32(p.y); f32(p.z); f32(p.yaw); f32(p.s); f32(p.vx); f32(p.vz); f32(p.biteT); f32(p.roarT); frac(p.hp / p.max); u8((G.mode === 'play' || G.mode === 'dead' ? 1 : 0) | (p.ground ? 2 : 0) | (p.dead ? 4 : 0)); u8(c.save.skin | 0);
     f32(G.heat); u8(Math.min(G.level, 255)); u8(G.boss ? 1 : 0); frac(G.boss ? G.boss.units.reduce((a, u) => a + Math.max(0, u.hp), 0) / G.boss.max : 0);
     // people near the friend
     let at = o, n = 0, civ = 0; o += 2; const C = h.C.array;
@@ -251,7 +251,7 @@ export class Net {
     const c = this.c, G = c.G, q = this.q, dv = new DataView(buf), h = c.humans, me = G.p; let o = 0;
     const u8 = () => dv.getUint8(o++), u16 = () => { const v = dv.getUint16(o, true); o += 2; return v; }, pos = () => { const v = dv.getInt16(o, true); o += 2; return v / 100; }, f32 = () => { const v = dv.getFloat32(o, true); o += 4; return v; }, ang = () => u8() / 256 * TAU;
     if (u8() !== 1) return; const seq = u16(); if (this.seqIn >= 0 && ((seq - this.seqIn) & 65535) > 32768) return; this.seqIn = seq; this.lastSnap = performance.now();
-    { const x = f32(), y = f32(), z = f32(), yaw = f32(), s = f32(), vx = f32(), vz = f32(), bite = f32(), roar = f32(), hpF = u8() / 255, fl = u8(); this.setQ(x, y, z, yaw, s, vx, vz, bite, roar, hpF, !!(fl & 1), !!(fl & 2), !!(fl & 4)); }
+    { const x = f32(), y = f32(), z = f32(), yaw = f32(), s = f32(), vx = f32(), vz = f32(), bite = f32(), roar = f32(), hpF = u8() / 255, fl = u8(); q.skin = u8(); this.setQ(x, y, z, yaw, s, vx, vz, bite, roar, hpF, !!(fl & 1), !!(fl & 2), !!(fl & 4)); }
     G.heat = f32(); G.level = u8(); const boss = u8(), bhp = u8() / 255, be = c.$('boss');
     if (boss) { if (be.classList.contains('hide')) { c.$('bossName').textContent = c.BOSSES[Math.min(G.level, c.BOSSES.length - 1)][0]; be.classList.remove('hide'); } be.querySelector('i').style.transform = `scaleX(${bhp})`; } else be.classList.add('hide');
     // people

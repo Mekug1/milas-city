@@ -11,15 +11,16 @@ const BONES = [
   ['armL', 1, .3, 1.5, 1.05], ['armR', 1, -.3, 1.5, 1.05]];
 const P = (a, b, ra, rb, bone, reg = 0) => ({ a, b, ra, rb, bone, reg });
 // Skins to choose from in the menu. Colours are light values, not screen values. sv: stripe frequency, from, to, strength.
+// need: bosses beaten in total, over all lives and places, before the skin can be worn. Keep the order: the saved choice is an index.
 export const SKINS = [
   { id: 'classic', name: 'KLASSISK', base: [.36, .31, .14], belly: [.70, .60, .40], crest: [.36, .15, .07], stripe: [.05, .045, .03], sv: [6.3, -.55, .25, .92], eye: [1.5, .62, .03] },
   { id: 'blood', name: 'BLODRØD', base: [.42, .045, .035], belly: [.62, .42, .32], crest: [.10, .015, .015], stripe: [.035, .008, .008], sv: [6.3, -.55, .25, .95], eye: [1.7, 1.3, .15] },
-  { id: 'night', name: 'NATSORT', base: [.04, .04, .055], belly: [.15, .14, .19], crest: [.2, .03, .26], stripe: [.17, .03, .24], sv: [5.2, -.6, .3, .8], eye: [2.2, .08, .08], gloss: .5 },
+  { id: 'night', need: 1, name: 'NATSORT', base: [.04, .04, .055], belly: [.15, .14, .19], crest: [.2, .03, .26], stripe: [.17, .03, .24], sv: [5.2, -.6, .3, .8], eye: [2.2, .08, .08], gloss: .5 },
   { id: 'ice', name: 'ISHVID', base: [.70, .77, .82], belly: [.9, .9, .88], crest: [.32, .52, .7], stripe: [.27, .42, .6], sv: [6.3, -.5, .3, .85], eye: [.15, 1.4, 2.1] },
   { id: 'toxic', name: 'GIFTGRØN', base: [.22, .58, .05], belly: [.75, .7, .14], crest: [.04, .2, .04], stripe: [.015, .035, .015], sv: [8, -.6, .25, 1], eye: [2.1, .25, 1.6] },
-  { id: 'lava', name: 'LAVA', base: [.045, .035, .035], belly: [.11, .06, .045], crest: [.3, .05, .02], stripe: [.5, .12, .012], sv: [9, -.9, .0, 1], eye: [2.4, 1.1, .1], glow: .9 },
-  { id: 'gold', name: 'GULD', base: [.72, .54, .11], belly: [.9, .8, .42], crest: [.6, .36, .06], stripe: [.45, .28, .05], sv: [6.3, -.5, .3, .6], eye: [.25, 1.7, .6], gloss: .45 },
-  { id: 'tiger', name: 'TIGER', base: [.82, .35, .045], belly: [.86, .8, .7], crest: [.78, .3, .04], stripe: [.018, .016, .016], sv: [9.5, -.75, .2, 1], eye: [.5, 1.7, .3] }];
+  { id: 'lava', need: 5, name: 'LAVA', base: [.045, .035, .035], belly: [.11, .06, .045], crest: [.3, .05, .02], stripe: [.5, .12, .012], sv: [9, -.9, .0, 1], eye: [2.4, 1.1, .1], glow: .9 },
+  { id: 'gold', need: 3, name: 'GULD', base: [.72, .54, .11], belly: [.9, .8, .42], crest: [.6, .36, .06], stripe: [.45, .28, .05], sv: [6.3, -.5, .3, .6], eye: [.25, 1.7, .6], gloss: .45 },
+  { id: 'tiger', need: 2, name: 'TIGER', base: [.82, .35, .045], belly: [.86, .8, .7], crest: [.78, .3, .04], stripe: [.018, .016, .016], sv: [9.5, -.75, .2, 1], eye: [.5, 1.7, .3] }];
 
 function geometry() {
   const prims = [

@@ -218,7 +218,7 @@ function hitBuilding(r, dmg) {
   banner(`+${n} SPIST`, r.h > 40 ? 'Et helt højhus' : r.h > 18 ? 'En hel bygning' : 'Et helt hus', 1.6); sfx.collapse(1.2 + r.h * .025, 1); sfx.scream(1, true); setTimeout(() => sfx.scream(.9, false), 140); setTimeout(() => sfx.scream(.8, R() < .5), 330); if (n > 6) setTimeout(() => { sfx.scream(.8, true); sfx.scream(.8, false); }, 560); G.shake = 1; G.streak += n; G.streakT = 4;
   for (let k = 0; k < Math.min(6, n); k++) gore(r.x + (R() - .5) * r.w, 1 + R() * 3, r.z + (R() - .5) * r.d, 22, 1.4);
   let out = Math.min(8, n); for (let i = 0; i < CIV && out > 0; i++) if (humans.state[i] === 9) { const side = R() < .5, sx = R() < .5 ? -1 : 1; humans.x[i] = r.x + (side ? sx * (r.w / 2 + 1) : (R() - .5) * r.w); humans.z[i] = r.z + (side ? (R() - .5) * r.d : sx * (r.d / 2 + 1)); humans.y[i] = .16; humans.sc[i] = 1; humans.kind[i] = 0; humans.state[i] = 1; humans.pose[i] = 1; humans.tm[i] = 9; humans.spd[i] = 1.5; humans.ph[i] = R() * 6; female[i] = R() < .5 ? 1 : 0; humans.color(i, .5 + R() * .4, .4 * R() + .2, .3 * R() + .15); if (R() < .5) fling(i, r.x, r.z, 9); out--; }
-  mapRect(r, '#5b4a45'); ruins.push({ r, t: 75 });
+  mapRect(r, '#5b4a45'); ruins.push({ r, t: 50 });
   store();
 }
 const ruins = []; // knocked-down buildings waiting to be rebuilt

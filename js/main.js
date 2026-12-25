@@ -40,7 +40,7 @@ function resize() {
 addEventListener('resize', resize);
 
 const sfx = new Sfx(), dino = new Dino(); scene.add(dino.root);
-const CIV = touchDevice ? 80 : 130, ARMED = 28, humans = new Humans(CIV + ARMED), blood = new Particles(1400, false, pxU), fire = new Particles(500, true, pxU), decals = new Decals(220), tracers = new Tracers(48);
+const CIV = touchDevice ? 210 : 320, ARMED = 28, humans = new Humans(CIV + ARMED), blood = new Particles(1400, false, pxU), fire = new Particles(500, true, pxU), decals = new Decals(220), tracers = new Tracers(48);
 humans.n = CIV + ARMED; humans.state.fill(9); const female = new Uint8Array(humans.max); // who screams with which voice
 blood.onLand = (x, y, z, s) => { if (s > .2 && R() < .3) decals.add(x, y, z, .5 + R() * 1.4); };
 
@@ -75,10 +75,10 @@ function aggro(h) { G.heat = Math.min(5.99, G.heat + h / (1 + G.heat * .55)); G.
 const CIVCOL = [[.75, .12, .1], [.85, .6, .1], [.1, .35, .5], [.8, .78, .7], [.15, .15, .17], [.55, .2, .45], [.2, .45, .25], [.85, .4, .15], [.45, .6, .75]];
 function spawnCiv(i, anywhere) {
   const p = G.p; for (let tries = 0; tries < 8; tries++) {
-    const a = R() * 6.28, d = anywhere ? 12 + R() * 95 : 55 + R() * 55, bx = clamp(Math.floor((p.x + Math.cos(a) * d + H) / PITCH), 0, NB - 1), bz = clamp(Math.floor((p.z + Math.sin(a) * d + H) / PITCH), 0, NB - 1);
+    const a = R() * 6.28, d = anywhere ? 10 + R() * 80 : 36 + R() * 52, bx = clamp(Math.floor((p.x + Math.cos(a) * d + H) / PITCH), 0, NB - 1), bz = clamp(Math.floor((p.z + Math.sin(a) * d + H) / PITCH), 0, NB - 1);
     const cx = (bx + .5) * PITCH - H, cz = (bz + .5) * PITCH - H, open = City.blockType[bx + bz * NB] !== 'city', e = 18.6 + R() * 3.6, t = (R() - .5) * 44, side = R() * 4 | 0;
     const x = open && R() < .7 ? cx + (R() - .5) * 40 : cx + [e, -e, t, t][side], z = open && R() < .7 ? cz + (R() - .5) * 40 : cz + [t, t, e, -e][side];
-    if (City.solid(x, 1, z, .4) || (!anywhere && Math.hypot(x - p.x, z - p.z) < 45)) continue;
+    if (City.solid(x, 1, z, .4) || (!anywhere && Math.hypot(x - p.x, z - p.z) < 30 + p.s * 3)) continue;
     const h = humans; h.x[i] = x; h.z[i] = z; h.y[i] = City.floorY(x, z, 1); h.yaw[i] = (side < 2 ? (R() < .5 ? 0 : Math.PI) : (R() < .5 ? 1 : -1) * Math.PI / 2); h.ph[i] = R() * 6; h.pose[i] = 0; h.sc[i] = .92 + R() * .16; h.kind[i] = 0; h.state[i] = 0; h.tm[i] = 2 + R() * 6; h.spd[i] = 1.1 + R() * .7; h.cd[i] = 0; female[i] = R() < .5 ? 1 : 0;
     const c = pick(CIVCOL); h.color(i, c[0] * (.7 + R() * .5), c[1] * (.7 + R() * .5), c[2] * (.7 + R() * .5)); return true;
   } return false;
@@ -111,7 +111,7 @@ function updateHumans(dt) {
       continue;
     }
     if (st === 4) { h.tm[i] -= dt; if (h.tm[i] <= 0 || d > 90) { h.state[i] = 9; h.tm[i] = 1; } continue; }
-    if (d > 125 && i < CIV) { h.state[i] = 9; h.tm[i] = R() * 2; continue; }
+    if (d > 105 && i < CIV) { h.state[i] = 9; h.tm[i] = R(); continue; }
     let mvx = 0, mvz = 0, sp = 0;
     if (st === 2) { // police and soldiers
       if (!playing) { h.state[i] = 9; continue; }

@@ -80,6 +80,7 @@ h1,h2{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;m
 #start,.big{font-family:"Bowlby One",Impact,sans-serif;font-size:calc(var(--u)*3.6);background:var(--blood);color:var(--bone);padding:.32em 1em;min-height:48px;border-radius:4px;box-shadow:0 .14em 0 #6d0d0d;pointer-events:auto}
 #start:active,.big:active{transform:translateY(.1em);box-shadow:0 .04em 0 #6d0d0d}
 .ghost{background:var(--panel);box-shadow:inset 0 0 0 2px rgba(246,233,210,.7)}
+#coopBtn{display:block;font-size:calc(var(--u)*2.1);margin-top:calc(var(--u)*1.1);padding:.4em .9em}#coopBtn[hidden]{display:none}
 #hint{font-size:calc(var(--u)*1.6);opacity:.85;text-align:right;text-shadow:0 2px 3px #000}
 /* Place picker */
 #place{position:absolute;left:calc(var(--sl) + var(--u)*3);bottom:calc(var(--sb) + var(--u)*2);width:min(40vw,calc(var(--u)*34));pointer-events:auto;background:var(--panel);border-left:4px solid var(--hot);border-radius:3px;padding:calc(var(--u)*1) calc(var(--u)*1.2)}
@@ -100,6 +101,12 @@ h1,h2{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;m
 .sheet h2{font-size:calc(var(--u)*7.5);text-shadow:0 .06em 0 #7a0f0f,0 .1em .4em #000}
 .sheet p{font-size:calc(var(--u)*2.3);margin:.5em 0 1em;text-shadow:0 2px 4px #000}
 .sheet .row{display:flex;gap:calc(var(--u)*1.6);justify-content:center;flex-wrap:wrap}
+#coop{z-index:7;background:rgba(23,11,14,.94)}#coop:not(.hide){pointer-events:auto}#coop h2{font-size:calc(var(--u)*4.6)}#coop p{max-width:30em;margin:.5em auto .8em;min-height:2.4em}
+#coop.typing{place-items:start center;padding-top:calc(var(--st) + 3vh)}
+#coCode{font:400 calc(var(--u)*9)/1.05 "Bowlby One",Impact,sans-serif;letter-spacing:.14em;color:var(--hot);text-shadow:0 .06em 0 #7a0f0f}
+#coInput{font:400 calc(var(--u)*5.6)/1.2 "Bowlby One",Impact,sans-serif;width:6.6em;text-align:center;letter-spacing:.14em;text-transform:uppercase;background:var(--bone);color:var(--ink);border:0;border-radius:4px;padding:.08em .2em;margin-bottom:.45em;user-select:text;-webkit-user-select:text}
+#coCode[hidden],#coIn[hidden],#coop button[hidden],#friend[hidden]{display:none}
+#friend{margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*1.7);text-shadow:0 2px 3px #000;width:62%}#friend .bar{height:calc(var(--u)*.8);border-width:1px;margin-top:2px}#friend .bar i{background:#5dff8f}
 #rotate{position:fixed;inset:0;background:#170b0e;display:none;place-items:center;text-align:center;padding:2em;z-index:9;font-size:20px}
 #rotate h2{font-size:30px;margin-bottom:.5em}
 @media (orientation:portrait) and (pointer:coarse) and (max-width:700px){#rotate{display:grid}}
@@ -113,7 +120,7 @@ h1,h2{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;m
 <div id="vig"></div>
 
 <div id="hud" class="layer hide">
-  <div id="tl"><div class="bar" id="hp"><i></i></div><div class="bar" id="stam"><i></i></div><div id="stats"><b id="size">2,7 m</b> høj · <b id="eaten">0</b> spist</div></div>
+  <div id="tl"><div class="bar" id="hp"><i></i></div><div class="bar" id="stam"><i></i></div><div id="stats"><b id="size">2,7 m</b> høj · <b id="eaten">0</b> spist</div><div id="friend" hidden>DIN VEN <b id="frTxt"></b><div class="bar"><i></i></div></div></div>
   <div id="tc"><div id="heat">TRUSSEL <i></i><i></i><i></i><i></i><i></i></div><div id="boss" class="hide"><span id="bossName"></span><div class="bar"><i></i></div></div></div>
   <div id="tr"><button id="pause" aria-label="Pause"></button><div><canvas id="map" width="144" height="144"></canvas><div id="dnaHud">DNA <b id="dnaRun">0</b></div><div id="dnaPop"></div></div></div>
   <div id="banner"></div>
@@ -125,7 +132,7 @@ h1,h2{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;m
 </div>
 
 <div id="menu" class="layer">
-  <div id="title"><h1>MILAS<br>CITY</h1><p>Æd byen. Voks dig kæmpestor. Overlev hæren.</p><div id="best"></div></div>
+  <div id="title"><h1>MILAS<br>CITY</h1><p>Æd byen. Voks dig kæmpestor. Overlev hæren.</p><div id="best"></div><button id="coopBtn" class="big ghost" hidden>SPIL MED EN VEN</button></div>
   <div id="place"><div class="plRow"><button id="plPrev" aria-label="Forrige sted">‹</button><div class="plMid"><small>STED</small><h2 id="plName"></h2></div><button id="plNext" aria-label="Næste sted">›</button></div><div id="plDots"></div><p id="plTxt"></p><button id="plGo" class="big">REJS HERTIL</button><div id="plHere">Du er her nu</div></div>
   <div id="shop">
     <div id="dna">DNA <b id="dnaN">0</b></div>
@@ -137,6 +144,7 @@ h1,h2{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;m
 
 <div id="dead" class="layer sheet hide"><div><h2>NEDLAGT</h2><p id="deadTxt"></p><div class="row"><button class="big" id="revive">GENOPLIV</button><button class="big ghost" id="toMenu">OPGRADER</button></div></div></div>
 <div id="paused" class="layer sheet hide"><div><h2>PAUSE</h2><p></p><div class="row"><button class="big" id="resume">FORTSÆT</button><button class="big ghost" id="sound">LYD: TIL</button><button class="big ghost" id="quit">TIL MENUEN</button></div></div></div>
+<div id="coop" class="layer sheet hide"><div><h2>SPIL MED EN VEN</h2><div id="coCode" hidden></div><p id="coTxt"></p><div id="coIn" hidden><input id="coInput" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Kode"></div><div class="row"><button class="big" id="coA"></button><button class="big ghost" id="coB"></button><button class="big ghost" id="coC">LUK</button></div></div></div>
 <div id="rotate"><div><h2>Vend telefonen</h2>Milas City spilles vandret.</div></div>
 <script type="module" src="./js/main.js"></script>
 </body>

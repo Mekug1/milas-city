@@ -8,6 +8,7 @@ import { Humans, carGeometry, carMaterial, Particles, Decals, Tracers, fogUnifor
 import { Post } from './post.js';
 import { Sfx } from './audio.js';
 import { W, bossBeaten, picker, weather } from './worlds.js';
+import { Net } from './net.js';
 
 const $ = id => document.getElementById(id), touchDevice = matchMedia('(pointer:coarse)').matches, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { H, P: PITCH, N: NB, EDGE } = City;
@@ -50,9 +51,10 @@ const G = {
   mode: 'load', t: 0, menuK: 1, menuTo: 1, heat: 0, calm: 0, level: 0, eaten: 0, gp: 0, runDna: 0, streak: 0, streakT: 0, boss: null, nextBoss: 12, spawnT: 0, flowT: 0, shake: 0, hurt: 0,
   p: { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, s: 1, hp: 100, max: 100, stam: 1, biteT: -1, biteHit: false, biteCd: 0, roarT: -1, roarHit: false, roarCd: 0, dead: 0, turn: 0, ground: true, speed: 0, leap: null, drip: 0, ramCd: 0 }
 };
+const net = new Net(), near = (x, z) => net.near(x, z), live = () => net.live(), lead = () => net.lead(), str = () => net.actor ? net.actor.str : save.up[2];   // two players: who the army is after (alone: always G.p)
 const cam = { yaw: Math.PI, pitch: -.1, k: 1, idle: 9, pos: V(0, 5, 0), look: V(0, 2, 0) };
 const baseSize = () => 1 + .13 * save.up[0], sizeNow = () => baseSize() * (1 + (4.6 + .25 * save.up[0]) * (1 - Math.exp(-G.gp / 105)));
-const maxHp = s => 100 * Math.pow(s, 1.25) * (1 + .25 * save.up[1]), biteDmg = s => 34 * s * (1 + .25 * save.up[2]);
+const maxHp = s => 100 * Math.pow(s, 1.25) * (1 + .25 * save.up[1]), biteDmg = s => 34 * s * (1 + .25 * str());
 
 // ---------- Effects ----------
 function gore(x, y, z, n, pw = 1) {
@@ -75,11 +77,11 @@ function aggro(h) { G.heat = Math.min(5.99, G.heat + h / (1 + G.heat * .55)); G.
 // ---------- People ----------
 const CIVCOL = [[.75, .12, .1], [.85, .6, .1], [.1, .35, .5], [.8, .78, .7], [.15, .15, .17], [.55, .2, .45], [.2, .45, .25], [.85, .4, .15], [.45, .6, .75]];
 function spawnCiv(i, anywhere) {
-  const p = G.p; for (let tries = 0; tries < 8; tries++) {
+  const p = net.pickP(); for (let tries = 0; tries < 8; tries++) {
     const a = R() * 6.28, d = anywhere ? 10 + R() * 80 : 36 + R() * 52, bx = clamp(Math.floor((p.x + Math.cos(a) * d + H) / PITCH), 0, NB - 1), bz = clamp(Math.floor((p.z + Math.sin(a) * d + H) / PITCH), 0, NB - 1);
     const cx = (bx + .5) * PITCH - H, cz = (bz + .5) * PITCH - H, open = City.blockType[bx + bz * NB] !== 'city', e = 18.6 + R() * 3.6, t = (R() - .5) * 44, side = R() * 4 | 0;
     const x = open && R() < .7 ? cx + (R() - .5) * 40 : cx + [e, -e, t, t][side], z = open && R() < .7 ? cz + (R() - .5) * 40 : cz + [t, t, e, -e][side];
-    if (City.solid(x, 1, z, .4) || (!anywhere && Math.hypot(x - p.x, z - p.z) < 30 + p.s * 3)) continue;
+    if (City.solid(x, 1, z, .4) || (!anywhere && (Math.hypot(x - p.x, z - p.z) < 30 + p.s * 3 || tooNear(x, z, 30)))) continue;
     const h = humans; h.x[i] = x; h.z[i] = z; h.y[i] = City.floorY(x, z, 1); h.yaw[i] = (side < 2 ? (R() < .5 ? 0 : Math.PI) : (R() < .5 ? 1 : -1) * Math.PI / 2); h.ph[i] = R() * 6; h.pose[i] = 0; h.sc[i] = .92 + R() * .16; h.kind[i] = 0; h.state[i] = 0; h.tm[i] = 2 + R() * 6; h.spd[i] = 1.1 + R() * .7; h.cd[i] = 0; female[i] = R() < .5 ? 1 : 0;
     const c = pick(CIVCOL); h.color(i, c[0] * (.7 + R() * .5), c[1] * (.7 + R() * .5), c[2] * (.7 + R() * .5)); return true;
   } return false;
@@ -100,15 +102,15 @@ function killHuman(i, eaten) {
 }
 const fd = { x: 0, z: 0 }, tmp = { x: 0, y: 0, z: 0 };
 function updateHumans(dt) {
-  const h = humans, p = G.p, fear = 13 + 4 * p.s, playing = G.mode === 'play';
+  const h = humans, playing = live();
   for (let i = 0; i < h.n; i++) {
-    const st = h.state[i];
+    const st = h.state[i], p = near(h.x[i], h.z[i]), fear = 13 + 4 * p.s;
     if (st === 9) { if (i < CIV) { h.tm[i] -= dt; if (h.tm[i] <= 0) spawnCiv(i, false); } continue; }
     const dx = p.x - h.x[i], dz = p.z - h.z[i], d = Math.hypot(dx, dz);
     if (st === 3) { // flying through the air
       h.vy[i] -= 26 * dt; h.x[i] += h.vx[i] * dt; h.y[i] += h.vy[i] * dt; h.z[i] += h.vz[i] * dt; h.ph[i] += dt * 9;
       tmp.x = h.x[i]; tmp.y = h.y[i]; tmp.z = h.z[i]; if (City.pushOut(tmp, .3)) { h.vx[i] *= -.3; h.vz[i] *= -.3; h.x[i] = tmp.x; h.z[i] = tmp.z; }
-      const f = City.floorY(h.x[i], h.z[i], h.y[i] + .5); if (h.y[i] <= f && h.vy[i] < 0) { gore(h.x[i], f + .3, h.z[i], 22, .8); sfx.squish(); h.y[i] = f; h.pose[i] = 4; h.state[i] = 4; h.tm[i] = 7; killHuman2(i); }
+      const f = City.floorY(h.x[i], h.z[i], h.y[i] + .5); if (h.y[i] <= f && h.vy[i] < 0) { gore(h.x[i], f + .3, h.z[i], 22, .8); sfx.squish(); h.y[i] = f; h.pose[i] = 4; h.state[i] = 4; h.tm[i] = 7; net.as(net.who(i), () => killHuman2(i)); }
       continue;
     }
     if (st === 4) { h.tm[i] -= dt; if (h.tm[i] <= 0 || d > 90) { h.state[i] = 9; h.tm[i] = 1; } continue; }
@@ -142,12 +144,12 @@ function updateHumans(dt) {
       if (h.state[i] !== 0) h.yaw[i] += angDiff(h.yaw[i], Math.atan2(mvx, mvz)) * Math.min(1, dt * 10);
     }
     // crushed under the feet of a big dinosaur
-    if (playing && !p.dead && p.s > 2 && d < .55 * p.s && p.speed > 1 && p.y < h.y[i] + 1) { gore(h.x[i], h.y[i] + .3, h.z[i], 30, 1); sfx.squish(); h.pose[i] = 4; h.state[i] = 4; h.tm[i] = 7; killHuman2(i); }
+    if (playing && !p.dead && p.s > 2 && d < .55 * p.s && p.speed > 1 && p.y < h.y[i] + 1) net.as(p, () => { gore(h.x[i], h.y[i] + .3, h.z[i], 30, 1); sfx.squish(); h.pose[i] = 4; h.state[i] = 4; h.tm[i] = 7; killHuman2(i); });
   }
 }
 function killHuman2(i) { const s = humans.state[i], t = humans.tm[i]; killHuman(i, false); humans.state[i] = s; humans.tm[i] = t; }
 function shootAt(x, y, z, dmg, chance, d, heavy) {
-  const p = G.p, hit = R() < chance * (p.speed > 9 ? .6 : 1) * clamp(1.25 - d / 70, .4, 1), tx = p.x + (hit ? (R() - .5) * p.s : (R() - .5) * 5 * p.s + 2), ty = p.y + p.s * (.8 + R() * 1.4), tz = p.z + (hit ? (R() - .5) * p.s : (R() - .5) * 5 * p.s);
+  const p = near(x, z), hit = R() < chance * (p.speed > 9 ? .6 : 1) * clamp(1.25 - d / 70, .4, 1), tx = p.x + (hit ? (R() - .5) * p.s : (R() - .5) * 5 * p.s + 2), ty = p.y + p.s * (.8 + R() * 1.4), tz = p.z + (hit ? (R() - .5) * p.s : (R() - .5) * 5 * p.s);
   tracers.add(x, y, z, tx, ty, tz); sfx.shot(clamp(1.1 - d / 60, .12, .8), heavy); fire.add(x, y, z, 0, 0, 0, 1, .8, .4, 1, .7, .05, 0);
   if (hit) hurt(dmg * (1 + G.level * .12), tx, ty, tz);
 }
@@ -163,11 +165,11 @@ carMesh.castShadow = true; carMesh.frustumCulled = false; carMesh.instanceMatrix
 const CARCOL = ['#b3201d', '#d9d2c5', '#1c1a1d', '#e8a21f', '#27556b', '#6a6f73', '#7a2d1a', '#2f4a36', '#c9c1b6'], lightbar = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, .16, .3), new THREE.MeshBasicMaterial(), 8); lightbar.frustumCulled = false;
 const M4 = new THREE.Matrix4(), Qt = new THREE.Quaternion(), UP = V(0, 1, 0), S1 = V(1, 1, 1), CC = new THREE.Color();
 function placeCar(c, anywhere) {
-  const p = G.p; for (let t = 0; t < 10; t++) {
+  const p = net.pickP(); for (let t = 0; t < 10; t++) {
     const li = Math.floor(R() * (NB + 1)), line = City.roadX(li), along = clamp((c.axis = R() < .5 ? 'x' : 'z') === 'x' ? p.x + (R() - .5) * 280 : p.z + (R() - .5) * 280, -H + 8, H - 8); c.dir = R() < .5 ? 1 : -1; c.parked = R() < .45;
     const off = c.parked ? 5.7 : 3.1; if (c.parked && Math.abs(((along + H) % PITCH + PITCH) % PITCH - PITCH / 2) > PITCH / 2 - 13) continue;
     if (c.axis === 'z') { c.x = line - off * c.dir; c.z = along; } else { c.z = line + off * c.dir; c.x = along; }
-    const d = Math.hypot(c.x - p.x, c.z - p.z); if ((!anywhere && d < 70) || d > 170 || d < 9) continue;
+    const d = Math.hypot(c.x - p.x, c.z - p.z); if ((!anywhere && d < 70) || d > 170 || d < 9 || tooNear(c.x, c.z, anywhere ? 9 : 70)) continue;
     c.yaw = c.axis === 'z' ? (c.dir > 0 ? 0 : Math.PI) : c.dir * Math.PI / 2; c.spd = c.parked ? 0 : 7 + R() * 5; c.v = c.spd; c.state = 0; c.hp = 2; c.pol = false; c.tm = 0; c.cell = -99;
     CC.set(pick(CARCOL)); carMesh.setColorAt(c.i, CC); carMesh.instanceColor.needsUpdate = true; return;
   } c.state = 3; c.tm = 1;
@@ -177,9 +179,9 @@ function wreck(c, crushed) {
   dna(c.pol ? 12 : 6); aggro(.45); G.eaten++; G.gp += 1; G.p.hp = Math.min(G.p.max, G.p.hp + G.p.max * .04); sfx.scream(.9, R() < .5); sfx.carSmash(clamp(1.3 - Math.hypot(c.x - G.p.x, c.z - G.p.z) / 60, .25, 1)); gore(c.x, .8, c.z, 14, .8); c.pol = false;
 }
 function updateCars(dt) {
-  const p = G.p, playing = G.mode === 'play'; let nb = 0, siren = 0;
+  const playing = live(); let nb = 0, siren = 0;
   for (const c of cars) {
-    const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+    const p = near(c.x, c.z), dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
     if (c.state === 3) { c.tm -= dt; if (c.tm <= 0) placeCar(c, false); }
     else if (c.state === 2) { c.tm -= dt; if (R() < dt * 5) blood.add(c.x, 1.2, c.z, R() - .5, 2 + R() * 2, R() - .5, .07, .06, .06, .5, 1.2, 2.5, -.1, 1.5); if (c.tm <= 0 || d > 150) { c.state = 3; c.tm = 1; } }
     else if (c.pol) {
@@ -200,7 +202,7 @@ function updateCars(dt) {
       if (d > 175) { c.state = 3; c.tm = .5; }
     } else if (d > 175) { c.state = 3; c.tm = .5; }
     if (c.state === 0 && playing && !p.dead && d < 1.7 + .55 * p.s && p.y < 2) { // the dinosaur walks into it
-      if (p.s >= 1.9) wreck(c, true); else { const k = (1.7 + .55 * p.s - d) / (d || 1); p.x += dx * k; p.z += dz * k; }
+      if (p.s >= 1.9) net.as(p, () => wreck(c, true)); else { const k = (1.7 + .55 * p.s - d) / (d || 1); p.x += dx * k; p.z += dz * k; }
     }
     const hide = c.state === 3; Qt.setFromAxisAngle(UP, c.yaw); M4.compose(tmpV.set(c.x, hide ? -50 : 0, c.z), Qt, c.state === 2 ? tmpS.set(1.05, c.flat, 1) : S1); carMesh.setMatrixAt(c.i, M4);
     if (c.pol && c.state === 0 && nb < 8) { M4.compose(tmpV.set(c.x, 1.5, c.z), Qt, S1); lightbar.setMatrixAt(nb, M4); CC.setRGB(...(Math.sin(G.t * 14 + c.i) > 0 ? [4, .1, .1] : [.1, .3, 5])); lightbar.setColorAt(nb, CC); nb++; }
@@ -232,15 +234,15 @@ function updateRubble(dt) {
 
 // ---------- The dragon ----------
 let dragon = null, dragonModel = null; const flames = [], dm = { x: 0, y: 0, z: 0 };
-const dref = () => 100 * Math.pow(G.p.s, 1.25) * (1 + G.level * .08);
+const dref = (p = G.p) => 100 * Math.pow(p.s, 1.25) * (1 + G.level * .08);
 function dragonMouth(d, o) { const f = 3.5 * d.sc; o.x = d.x + Math.sin(d.yaw) * f; o.z = d.z + Math.cos(d.yaw) * f; o.y = d.y + (d.state === 'breath' ? 2.3 : 3.2) * d.sc; return o; }
 function dragonLand(d, first) {
   d.y = 0; d.state = 'ground'; d.cd = first ? 2 : 1.2; d.flyT = 13 + R() * 5; explode(d.x, 1, d.z, 3 * d.sc * .5); dust(d.x, 0, d.z, 40, 3 + d.sc); debris(d.x, .5, d.z, 30, 4); G.shake = 1.3; sfx.boom(1); sfx.roar(4.5, 1);
   for (const c of cars) if (c.state === 0 && Math.hypot(c.x - d.x, c.z - d.z) < 5 * d.sc) { c.state = 0; const e = G.eaten, gp = G.gp, dn = G.runDna, sd = save.dna; wreck(c, true); G.eaten = e; G.gp = gp; G.runDna = dn; save.dna = sd; }
-  const p = G.p, dist = Math.hypot(p.x - d.x, p.z - d.z), r = 4.2 * d.sc; if (!first && dist < r && p.y < 3) { hurt(dref() * .2, p.x, p.y + p.s, p.z); const k = 14 / (dist || 1); p.vx += (p.x - d.x) * k; p.vz += (p.z - d.z) * k; p.vy = 9; p.ground = false; }
+  const p = near(d.x, d.z), dist = Math.hypot(p.x - d.x, p.z - d.z), r = 4.2 * d.sc; if (!first && dist < r && p.y < 3) { hurt(dref(p) * .2, p.x, p.y + p.s, p.z); const k = 14 / (dist || 1); p.vx += (p.x - d.x) * k; p.vz += (p.z - d.z) * k; p.vy = 9; p.ground = false; }
 }
 function spawnDragon() {
-  const p = G.p; if (!dragonModel) dragonModel = new Dragon(); const sc = clamp(p.s * 1.25, 2.4, 7); let tx = p.x, tz = p.z, ok = false;
+  const p = lead(); if (!dragonModel) dragonModel = new Dragon(); const sc = clamp(p.s * 1.25, 2.4, 7); let tx = p.x, tz = p.z, ok = false;
   for (const dd of [9 + 3.5 * p.s, 13 + 4 * p.s, 7 + 2 * p.s]) { for (const da of [0, .5, -.5, 1, -1]) { const x = p.x + Math.sin(p.yaw + da) * dd, z = p.z + Math.cos(p.yaw + da) * dd; if (!City.solid(x, 1, z, 1.3 * sc) && Math.abs(x) < H + 6 && Math.abs(z) < H + 6) { tx = x; tz = z; ok = true; break; } } if (ok) break; }
   if (!ok) [tx, tz] = roadSpot(10, 20);
   const a = Math.atan2(p.x - tx, p.z - tz); dragon = { m: dragonModel, sc, tx, tz, x: tx - Math.sin(a) * 90, y: 110, z: tz - Math.cos(a) * 90, sx: 0, sz: 0, yaw: a, hp: 2400 + G.level * 500 + p.s * 250, state: 'dive', t: 0, cd: 2, flyT: 14, alive: true, isBoss: true, bite: -1, jaw: 0, stag: 0, tm: 0, v: 0, dead: 0 };
@@ -251,8 +253,8 @@ function hurtDragon(dmg) {
   if (d.hp <= 0) { d.alive = false; d.state = 'dead'; d.tm = 14; sfx.roar(5.5, 1); for (let k = 0; k < 8; k++) gore(d.x + (R() - .5) * 4 * d.sc, 1 + R() * 3 * d.sc, d.z + (R() - .5) * 4 * d.sc, 40, 2); dna(250); G.gp += 25; }
 }
 function updateDragon(dt) {
-  for (let i = flames.length - 1; i >= 0; i--) { const f = flames[i]; f.t -= dt; if (R() < dt * 14) fire.add(f.x + (R() - .5) * 2, .2, f.z + (R() - .5) * 2, R() - .5, 3 + R() * 3, R() - .5, 1, .45 + R() * .3, .08, 1, 1.6 + R(), .5 + R() * .4, -.1, 1.5); if (Math.hypot(f.x - G.p.x, f.z - G.p.z) < 2 + .4 * G.p.s && G.p.y < 1.5) hurt(dref() * .07 * dt, G.p.x, G.p.y + 1, G.p.z, true); if (f.t <= 0) flames.splice(i, 1); }
-  const d = dragon; if (!d) return 0; const p = G.p, m = d.m, dx = p.x - d.x, dz = p.z - d.z, dist = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), play = G.mode === 'play' && !p.dead; let speedN = 0, fly = 0, pitch = 0; d.cd -= dt; d.t += dt; d.jaw = damp(d.jaw, 0, 6, dt);
+  for (let i = flames.length - 1; i >= 0; i--) { const f = flames[i]; f.t -= dt; if (R() < dt * 14) fire.add(f.x + (R() - .5) * 2, .2, f.z + (R() - .5) * 2, R() - .5, 3 + R() * 3, R() - .5, 1, .45 + R() * .3, .08, 1, 1.6 + R(), .5 + R() * .4, -.1, 1.5); const v = near(f.x, f.z); if (Math.hypot(f.x - v.x, f.z - v.z) < 2 + .4 * v.s && v.y < 1.5) hurt(dref(v) * .07 * dt, v.x, v.y + 1, v.z, true); if (f.t <= 0) flames.splice(i, 1); }
+  const d = dragon; if (!d) return 0; const p = near(d.x, d.z), m = d.m, dx = p.x - d.x, dz = p.z - d.z, dist = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), play = live() && !p.dead; let speedN = 0, fly = 0, pitch = 0; d.cd -= dt; d.t += dt; d.jaw = damp(d.jaw, 0, 6, dt);
   const turn = rate => { d.yaw += clamp(angDiff(d.yaw, toP), -rate * dt, rate * dt); };
   if (d.state === 'dead') { d.dead = Math.min(1, d.dead + dt * 1.2); d.y = damp(d.y, 0, 4, dt); d.tm -= dt; if (d.tm <= 0) { scene.remove(m.root); dragon = null; return 0; } }
   else if (d.state === 'dive') { const k = Math.min(1, d.t / 2.4), e = k * k; d.x = lerp(d.sx, d.tx, k); d.z = lerp(d.sz, d.tz, k); d.y = 110 * (1 - e); fly = 1; if (k >= 1) { d.x = d.tx; d.z = d.tz; dragonLand(d, d.first !== false); d.first = false; } }
@@ -263,11 +265,11 @@ function updateDragon(dt) {
       if (play && d.cd <= 0 && front) { if (dist < reach) { d.state = 'bite'; d.t = 0; d.hit = false; sfx.roar(4, .5, true); } else if (dist < 34 && City.sees(d.x, 3 * d.sc, d.z, p.x, p.y + p.s, p.z)) { d.state = 'breath'; d.t = 0; sfx.roar(5, .9); } }
       if (d.flyT <= 0 && play) { d.state = 'takeoff'; d.t = 0; sfx.roar(4.5, .8); }
     }
-  } else if (d.state === 'bite') { turn(.8); d.bite = d.t / .7; if (d.bite > .45 && !d.hit) { d.hit = true; if (dist < 4.4 * d.sc + .5 * p.s && Math.abs(angDiff(d.yaw, toP)) < .8) { hurt(dref() * .15, p.x, p.y + p.s, p.z); gore(p.x, p.y + p.s * 1.5, p.z, 24, 1.4); G.shake = 1; } } if (d.t >= .7) { d.bite = -1; d.state = 'ground'; d.cd = 1.4; } }
+  } else if (d.state === 'bite') { turn(.8); d.bite = d.t / .7; if (d.bite > .45 && !d.hit) { d.hit = true; if (dist < 4.4 * d.sc + .5 * p.s && Math.abs(angDiff(d.yaw, toP)) < .8) { hurt(dref(p) * .15, p.x, p.y + p.s, p.z); gore(p.x, p.y + p.s * 1.5, p.z, 24, 1.4); G.shake = 1; } } if (d.t >= .7) { d.bite = -1; d.state = 'ground'; d.cd = 1.4; } }
   else if (d.state === 'breath') { // a sweeping cone of fire; a roar up close breaks it off
     turn(.75); d.jaw = 1; pitch = .5; dragonMouth(d, dm); const fx = Math.sin(d.yaw), fz = Math.cos(d.yaw);
     for (let k = 0; k < 3; k++) { const sp = 20 + R() * 9, a = (R() - .5) * .34; fire.add(dm.x, dm.y, dm.z, (fx * Math.cos(a) - fz * Math.sin(a)) * sp, -dm.y * .55 + R() * 3, (fz * Math.cos(a) + fx * Math.sin(a)) * sp, 1, .5 + R() * .35, .08, 1, 1 + R(), .8 + R() * .5, -.06, 3.5); }
-    if (d.t > .25 && play && dist < 30 && Math.abs(angDiff(d.yaw, toP)) < .3 && p.y < 4 * d.sc) hurt(dref() * .13 * dt, p.x, p.y + p.s, p.z, true);
+    if (d.t > .25 && play && dist < 30 && Math.abs(angDiff(d.yaw, toP)) < .3 && p.y < 4 * d.sc) hurt(dref(p) * .13 * dt, p.x, p.y + p.s, p.z, true);
     if (R() < dt * 5) { const r = 6 + R() * 20, x = d.x + fx * r, z = d.z + fz * r; if (!City.solid(x, 1, z)) flames.push({ x, z, t: 3 }); }
     if (d.t > 2.3) { d.state = 'ground'; d.cd = 2.6; }
   } else if (d.state === 'takeoff') { fly = 1; d.y = damp(d.y, 20 + d.sc * 3, 1.6, dt); if (d.t > 1.5) { d.state = 'strafe'; d.t = 0; const L = Math.max(dist, 1); d.vx = dx / L; d.vz = dz / L; d.yaw = toP; d.len = dist + 45; } }
@@ -303,16 +305,16 @@ function damageVehicle(v, dmg) {
   if (v.hp <= 0) { v.alive = false; v.tm = v.y ? 12 : 10; explode(v.x, v.y || 1.5, v.z, 1.8 * v.sc); v.g.traverse(o => { if (o.isMesh) o.material = burnt; }); dna(v.y ? 35 : 25); aggro(.8); gore(v.x, (v.y || 1), v.z, 20, 1.2); if (!v.y) v.tur.rotation.set(.3, v.tur.rotation.y, .2); }
 }
 function updateTanks(dt) {
-  const p = G.p; let loud = 0;
+  let loud = 0;
   for (let i = tanks.length - 1; i >= 0; i--) {
-    const t = tanks[i], dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz);
+    const t = tanks[i], p = near(t.x, t.z), dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz);
     if (!t.alive) { t.tm -= dt; if (R() < dt * 8) blood.add(t.x, 2, t.z, R() - .5, 3, R() - .5, .06, .05, .05, .6, 1.6, 3, -.12, 2); if (t.tm <= 0) { scene.remove(t.g); tanks.splice(i, 1); } continue; }
     loud = Math.max(loud, clamp(1 - d / 80, 0, 1));
     const see = d < 75 && City.sees(t.x, 2.4, t.z, p.x, p.y + p.s * 1.4, p.z), want = !see || d > 34;
     if (want && City.flowDir(t.x, t.z, fd)) { t.yaw += clamp(angDiff(t.yaw, Math.atan2(fd.x, fd.z)), -1.3 * dt, 1.3 * dt); t.v = damp(t.v, 6.5, 1.5, dt); } else t.v = damp(t.v, 0, 3, dt);
     tmp.x = t.x + Math.sin(t.yaw) * t.v * dt; tmp.z = t.z + Math.cos(t.yaw) * t.v * dt; tmp.y = 0; City.pushOut(tmp, 2.6 * t.sc); t.x = tmp.x; t.z = tmp.z;
     t.ty += clamp(angDiff(t.ty, Math.atan2(dx, dz)), -1.6 * dt, 1.6 * dt); t.cd -= dt;
-    if (see && t.cd <= 0 && Math.abs(angDiff(t.ty, Math.atan2(dx, dz))) < .15 && G.mode === 'play' && !p.dead) {
+    if (see && t.cd <= 0 && Math.abs(angDiff(t.ty, Math.atan2(dx, dz))) < .15 && live() && !p.dead) {
       t.cd = t.boss ? 2.2 : 3.4 + R(); const mx = t.x + Math.sin(t.ty) * 5.4 * t.sc, mz = t.z + Math.cos(t.ty) * 5.4 * t.sc, my = 2.05 * t.sc, sp = 52, lead = d / sp * .55, tx = p.x + p.vx * lead, tz = p.z + p.vz * lead, ty = p.y + p.s * .9, L = Math.hypot(tx - mx, ty - my, tz - mz);
       shells.push({ x: mx, y: my, z: mz, vx: (tx - mx) / L * sp, vy: (ty - my) / L * sp, vz: (tz - mz) / L * sp, life: 2.5, dmg: t.boss ? 34 : 24 }); sfx.shot(clamp(1.4 - d / 70, .3, 1), true); sfx.boom(clamp(.8 - d / 90, .1, .6));
       for (let k = 0; k < 8; k++) fire.add(mx, my, mz, Math.sin(t.ty) * 8 + (R() - .5) * 4, R() * 3, Math.cos(t.ty) * 8 + (R() - .5) * 4, 1, .6, .2, 1, 1.4, .25, 0, 3);
@@ -321,21 +323,21 @@ function updateTanks(dt) {
     t.g.position.set(t.x, 0, t.z); t.g.rotation.y = t.yaw; t.tur.rotation.y = t.ty - t.yaw;
   }
   for (let i = shells.length - 1; i >= 0; i--) {
-    const s = shells[i]; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.life -= dt; fire.add(s.x, s.y, s.z, 0, 0, 0, 1, .7, .3, 1, .9, .12, 0);
+    const s = shells[i], p = near(s.x, s.z); s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.life -= dt; fire.add(s.x, s.y, s.z, 0, 0, 0, 1, .7, .3, 1, .9, .12, 0);
     const d = Math.hypot(s.x - p.x, s.z - p.z), hit = d < .8 * p.s + .6 && s.y > p.y && s.y < p.y + 2.8 * p.s;
     if (hit || s.y < .1 || s.life <= 0 || City.solid(s.x, s.y, s.z)) { explode(s.x, Math.max(s.y, .5), s.z, 1.1); const r = 5.5 + p.s * .6; if (d < r) hurt(s.dmg * (hit ? 1 : 1 - d / r) * (1 + G.level * .12), p.x, p.y + p.s, p.z); shells.splice(i, 1); }
   }
   return loud;
 }
 function updateHelis(dt) {
-  const p = G.p; let loud = 0;
+  let loud = 0;
   for (let i = helis.length - 1; i >= 0; i--) {
-    const h = helis[i]; h.rotor.rotation.y += dt * 30;
+    const h = helis[i], p = near(h.x, h.z); h.rotor.rotation.y += dt * 30;
     if (!h.alive) { h.vy -= 14 * dt; h.y += h.vy * dt; h.g.rotation.z += dt * 2.5; h.g.rotation.y += dt * 4; h.x += Math.sin(h.ang) * 6 * dt; h.z += Math.cos(h.ang) * 6 * dt; if (R() < dt * 30) fire.add(h.x, h.y, h.z, R() - .5, 2, R() - .5, 1, .5, .1, 1, 2, .5, -.1, 2); if (h.y < 1 && !h.down) { h.down = true; h.y = 1; h.vy = 0; explode(h.x, 1, h.z, 2.2); } if (h.down) { h.y = 1; h.tm -= dt; h.g.rotation.z = 1.2; if (h.tm <= 0) { scene.remove(h.g); helis.splice(i, 1); continue; } } h.g.position.set(h.x, h.y, h.z); continue; }
     const alt = Math.min(7 + 2.9 * p.s, 30), rad = 17 + p.s * 2.5; h.ang += dt * .45; const gx = p.x + Math.cos(h.ang) * rad, gz = p.z + Math.sin(h.ang) * rad;
     h.x = damp(h.x, gx, .9, dt); h.z = damp(h.z, gz, .9, dt); h.y = damp(h.y, alt + Math.sin(G.t * .8 + i) * 1.2, .8, dt);
     const dx = p.x - h.x, dz = p.z - h.z, d = Math.hypot(dx, dz); h.yaw += angDiff(h.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 3); loud = Math.max(loud, clamp(1.1 - d / 120, 0, 1));
-    h.cd -= dt; if (h.cd <= 0 && d < 60 && G.mode === 'play' && !p.dead) { if (h.burst <= 0) h.burst = 9; h.burst--; h.cd = h.burst <= 0 ? 2.2 + R() : .09; if (City.sees(h.x, h.y, h.z, p.x, p.y + p.s * 2, p.z)) shootAt(h.x + Math.sin(h.yaw) * 2, h.y - 1.2, h.z + Math.cos(h.yaw) * 2, h.boss ? 3.2 : 2.4, .5, d * .6, true); }
+    h.cd -= dt; if (h.cd <= 0 && d < 60 && live() && !p.dead) { if (h.burst <= 0) h.burst = 9; h.burst--; h.cd = h.burst <= 0 ? 2.2 + R() : .09; if (City.sees(h.x, h.y, h.z, p.x, p.y + p.s * 2, p.z)) shootAt(h.x + Math.sin(h.yaw) * 2, h.y - 1.2, h.z + Math.cos(h.yaw) * 2, h.boss ? 3.2 : 2.4, .5, d * .6, true); }
     h.g.position.set(h.x, h.y, h.z); h.g.rotation.set(.12, h.yaw, Math.sin(G.t * 1.3 + i) * .08);
   }
   return loud;
@@ -343,7 +345,7 @@ function updateHelis(dt) {
 
 // ---------- Threat level, reinforcements and boss levels ----------
 function roadSpot(min, max) {
-  const p = G.p; let bx = p.x, bz = p.z;
+  const p = lead(); let bx = p.x, bz = p.z;
   for (let t = 0; t < 14; t++) {
     const a = R() * 6.28, d = min + R() * (max - min); let x = clamp(p.x + Math.cos(a) * d, -H, H), z = clamp(p.z + Math.sin(a) * d, -H, H);
     if (R() < .5) x = City.roadX(Math.round((x + H) / PITCH)); else z = City.roadX(Math.round((z + H) / PITCH));
@@ -357,13 +359,13 @@ const BOSSES = [
   ['GENERALENS KOLONNE', 'Den store kampvogn er hans', l => { bossTank(true); bossTank(false); bossTank(false); bossHeli(false); }],
   ['OPERATION UDRYDDELSE', 'Alt hvad hæren har', l => { bossTank(true); bossHeli(true); for (let i = 0; i < Math.min(l - 2, 3); i++) { bossTank(false); bossHeli(false); } }]];
 function bossTank(big) { const [x, z] = roadSpot(60, 85), t = spawnTank(x, z, big); t.isBoss = true; G.boss.units.push(t); }
-function bossHeli(big) { const a = R() * 6.28, h = spawnHeli(G.p.x + Math.cos(a) * 110, G.p.z + Math.sin(a) * 110, big); h.isBoss = true; G.boss.units.push(h); }
+function bossHeli(big) { const a = R() * 6.28, h = spawnHeli(lead().x + Math.cos(a) * 110, lead().z + Math.sin(a) * 110, big); h.isBoss = true; G.boss.units.push(h); }
 function startBoss() {
   const b = BOSSES[Math.min(G.level, BOSSES.length - 1)]; G.boss = { name: b[0], units: [], max: 0 }; b[2](G.level + 1); G.boss.max = G.boss.units.reduce((a, u) => a + u.max, 0);
   banner('BOSS: ' + b[0], b[1], 3.2); $('bossName').textContent = b[0]; $('boss').classList.remove('hide'); sfx.boom(.6); G.heat = Math.max(G.heat, 3);
 }
 function updateDirector(dt) {
-  const p = G.p, h = humans; G.calm += dt; if (G.calm > 14 && !G.boss) G.heat = Math.max(0, G.heat - dt * .07);
+  const p = lead(), h = humans; G.calm += dt; if (G.calm > 14 && !G.boss) G.heat = Math.max(0, G.heat - dt * .07);
   if (G.streakT > 0) { G.streakT -= dt; if (G.streakT <= 0) G.streak = 0; }
   G.flowT -= dt; if (G.flowT <= 0) { G.flowT = .45; City.updateFlow(p.x, p.z); }
   if (G.boss) {
@@ -393,7 +395,7 @@ function resolveBite() {
   if (dragon && dragon.alive && Math.hypot(dragon.x - p.x, dragon.z - p.z) < reach + 2.3 * dragon.sc && dragon.y < p.y + 3 * p.s) { hurtDragon(dmg); return; }
   for (const hl of helis) if (hl.alive && Math.hypot(hl.x - mth.x, hl.z - mth.z) < 4 * hl.sc + p.s * .8 && Math.abs(hl.y - mth.y) < 3.5 * hl.sc + p.s * .8) { damageVehicle(hl, dmg); return; }
   for (const t of tanks) if (t.alive && Math.hypot(t.x - p.x, t.z - p.z) < reach + 3.2 * t.sc) { damageVehicle(t, dmg); return; }
-  for (const c of cars) if (c.state === 0 && Math.hypot(c.x - p.x, c.z - p.z) < reach + 1.6 && (c.x - p.x) * fx + (c.z - p.z) * fz > 0) { c.hp -= p.s * (1 + .25 * save.up[2]); sfx.metal(1); if (c.hp <= 0) wreck(c, false); else for (let i = 0; i < 8; i++) fire.add(c.x, 1, c.z, (R() - .5) * 8, R() * 6, (R() - .5) * 8, 1, .7, .3, 1, .18, .5, 1); return; }
+  for (const c of cars) if (c.state === 0 && Math.hypot(c.x - p.x, c.z - p.z) < reach + 1.6 && (c.x - p.x) * fx + (c.z - p.z) * fz > 0) { c.hp -= p.s * (1 + .25 * str()); sfx.metal(1); if (c.hp <= 0) wreck(c, false); else for (let i = 0; i < 8; i++) fire.add(c.x, 1, c.z, (R() - .5) * 8, R() * 6, (R() - .5) * 8, 1, .7, .3, 1, .18, .5, 1); return; }
   const bl = City.hitBuilding(p.x + fx * p.s, p.z + fz * p.s, reach * .7 + .3); if (bl) hitBuilding(bl, dmg);
 }
 function roarBlast() {
@@ -444,8 +446,9 @@ function die() {
 const fmt = v => v.toFixed(1).replace('.', ',');
 function clearArmy() { for (let i = CIV; i < humans.n; i++) humans.state[i] = 9; for (const t of tanks) scene.remove(t.g); for (const h of helis) scene.remove(h.g); tanks.length = helis.length = shells.length = 0; for (const c of cars) if (c.pol) { c.pol = false; c.state = 3; c.tm = .1; } if (dragon) { scene.remove(dragon.m.root); dragon = null; } flames.length = 0; G.boss = null; $('boss').classList.add('hide'); }
 function resetRun() { // death makes the dinosaur small again; upgrades stay
-  const p = G.p; clearArmy(); Object.assign(G, { heat: 0, calm: 0, level: 0, eaten: 0, gp: 0, runDna: 0, streak: 0, nextBoss: 12, hurt: 0 });
-  Object.assign(p, { x: 0, z: 30, y: 0, vx: 0, vz: 0, vy: 0, yaw: Math.PI / 2, dead: 0, biteT: -1, roarT: -1, roarCd: 0, stam: 1, leap: null, drip: 0 }); p.s = sizeNow(); p.max = maxHp(p.s); p.hp = p.max; rebuild(true); dino.blood.value = 0; cam.yaw = Math.PI / 2; cam.pitch = -.1; $('eaten').textContent = 0;
+  const p = G.p, keep = net.keep(); // with a friend still in the city only your own dinosaur starts over
+  if (keep) { G.nextBoss -= G.eaten; Object.assign(G, { eaten: 0, gp: 0, runDna: 0, streak: 0, hurt: 0 }); } else { clearArmy(); Object.assign(G, { heat: 0, calm: 0, level: 0, eaten: 0, gp: 0, runDna: 0, streak: 0, nextBoss: 12, hurt: 0 }); }
+  Object.assign(p, { x: 0, z: 30, y: 0, vx: 0, vz: 0, vy: 0, yaw: Math.PI / 2, dead: 0, biteT: -1, roarT: -1, roarCd: 0, stam: 1, leap: null, drip: 0 }); p.s = sizeNow(); p.max = maxHp(p.s); p.hp = p.max; if (keep) net.place(p); else rebuild(true); dino.blood.value = 0; cam.yaw = Math.PI / 2; cam.pitch = -.1; $('eaten').textContent = 0;
 }
 
 // ---------- Camera: one pose for the menu, one for play, and a glide between them ----------
@@ -479,7 +482,7 @@ function updateHud(dt) {
   $('size').textContent = fmt(2.7 * p.s) + ' m'; $('eaten').textContent = G.eaten; $('dnaRun').textContent = G.runDna; const L = Math.floor(G.heat); pips.forEach((e, i) => e.classList.toggle('on', i < L));
   if (!mapImg) return; const c = 72, zoom = 1.25, k = mapImg.width / (2 * EDGE), g = mctx; g.save(); g.clearRect(0, 0, 144, 144); g.beginPath(); g.arc(c, c, c, 0, 7); g.clip(); g.translate(c, c); g.rotate(cam.yaw + Math.PI); g.scale(zoom, zoom); g.translate(-(p.x + EDGE) * k, -(p.z + EDGE) * k); g.drawImage(mapImg, 0, 0);
   const dot = (x, z, col, r) => { g.fillStyle = col; g.beginPath(); g.arc((x + EDGE) * k, (z + EDGE) * k, r, 0, 7); g.fill(); };
-  for (let i = CIV; i < humans.n; i++) if (humans.state[i] === 2) dot(humans.x[i], humans.z[i], '#ff3b30', 2.2); for (const t of tanks) if (t.alive) dot(t.x, t.z, t.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const h of helis) if (h.alive) dot(h.x, h.z, h.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const cr of cars) if (cr.pol && cr.state === 0) dot(cr.x, cr.z, '#4aa3ff', 3); if (dragon && dragon.alive) dot(dragon.x, dragon.z, '#ffc21a', 6);
+  for (let i = CIV; i < humans.n; i++) if (humans.state[i] === 2) dot(humans.x[i], humans.z[i], '#ff3b30', 2.2); for (const t of tanks) if (t.alive) dot(t.x, t.z, t.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const h of helis) if (h.alive) dot(h.x, h.z, h.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const cr of cars) if (cr.pol && cr.state === 0) dot(cr.x, cr.z, '#4aa3ff', 3); if (dragon && dragon.alive) dot(dragon.x, dragon.z, '#ffc21a', 6); net.dot(dot);
   g.restore(); g.fillStyle = '#f6e9d2'; g.beginPath(); g.moveTo(c, c - 8); g.lineTo(c + 6, c + 6); g.lineTo(c, c + 2); g.lineTo(c - 6, c + 6); g.fill();
 }
 function drawShop() {
@@ -520,7 +523,7 @@ for (const [id, key] of [['bBite', 'bite'], ['bRoar', 'roar'], ['bRun', 'sprint'
   const b = $(id), set = v => e => { e.preventDefault(); input[key] = v; b.classList.toggle('down', v); if (v) try { b.setPointerCapture(e.pointerId); } catch (x) { } };
   b.addEventListener('pointerdown', set(true)); b.addEventListener('pointerup', set(false)); b.addEventListener('pointercancel', set(false)); b.addEventListener('contextmenu', e => e.preventDefault());
 }
-addEventListener('keydown', e => { input.keys[e.code] = true; if (e.code === 'KeyP' || e.code === 'Escape') pause(G.mode === 'play'); if (e.code === 'Enter' && G.mode === 'menu') startGame(); if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target && e.target.tagName === 'INPUT') return; input.keys[e.code] = true; if (e.code === 'KeyP' || e.code === 'Escape') pause(G.mode === 'play'); if (e.code === 'Enter' && G.mode === 'menu') startGame(); if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { input.keys[e.code] = false; });
 addEventListener('blur', () => { input.keys = {}; });
 document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
@@ -528,9 +531,11 @@ document.addEventListener('contextmenu', e => e.preventDefault()); document.addE
 // ---------- Main loop ----------
 let last = 0;
 function step(dt) {
-  G.t += dt; if (G.mode === 'pause' || G.mode === 'load') return;
-  updatePlayer(dt); updateHumans(dt); const siren = updateCars(dt); let tank = 0, heli = 0;
-  if (G.mode === 'play' || G.mode === 'dead') { if (G.mode === 'play') updateDirector(dt); tank = updateTanks(dt); heli = updateHelis(dt); updateDragon(dt); sfx.loops(heli * .5, siren * .05, tank * .12); }
+  G.t += dt; if (G.mode === 'load' || (G.mode === 'pause' && !net.q)) return;   // with a friend in the city a pause only rests your own dinosaur
+  updatePlayer(dt); let siren = 0, tank = 0, heli = 0;
+  if (net.role === 2) [siren, tank, heli] = net.guestStep(dt);   // a friend's city: the host's device runs the people and the army
+  else { updateHumans(dt); siren = updateCars(dt); if (live() || G.mode === 'dead') { if (live()) updateDirector(dt); tank = updateTanks(dt); heli = updateHelis(dt); updateDragon(dt); } }
+  if (G.mode === 'play' || G.mode === 'dead') sfx.loops(heli * .5, siren * .05, tank * .12); net.tick(dt);
   updateRubble(dt); blood.update(dt, (x, z) => City.floorY(x, z, 1)); fire.update(dt, () => -1); tracers.update(dt); humans.commit(); updateCamera(dt); updateHud(dt); city.T.value = G.t; if (wx) wx.tick(dt);
 }
 function frame(now) {
@@ -538,7 +543,7 @@ function frame(now) {
   if (G.mode !== 'pause' && ms < 100) { Q.acc += ms; if (++Q.n >= 50) { const avg = Q.acc / Q.n; Q.acc = Q.n = 0; // keep the frame rate up by lowering sharpness first, then shadows
       if (avg > 24) { if (Q.pr > .75) { Q.pr = Math.max(.75, Q.pr - .2); resize(); } else if (post.on) post.on = false; else if (Q.shadows) setShadows(false); } else if (avg < 14 && Q.pr < Q.cap) { Q.pr = Math.min(Q.cap, Q.pr + .1); resize(); } } }
 }
-const api = window.milas = { sfx, Sfx, get dragon() { return dragon; }, City, spawnDragon, G, save, cam, step, render: () => post.render(scene, camera), post, manual: false, startGame, humans, cars, tanks, helis, Q, startBoss, input, renderer };
+const api = window.milas = { net, sfx, Sfx, get dragon() { return dragon; }, City, spawnDragon, G, save, cam, step, render: () => post.render(scene, camera), post, manual: false, startGame, humans, cars, tanks, helis, Q, startBoss, input, renderer };
 
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('40px "Bowlby One"'), document.fonts.load('600 27px "Barlow Condensed"')]), new Promise(r => setTimeout(r, 1800))]); } catch (e) { }
@@ -549,4 +554,14 @@ async function boot() {
   sfx.init(); // decodes the recordings before the first tap; the tap on Start then switches the sound on
   City.updateFlow(G.p.x, G.p.z); resize(); G.mode = 'menu'; drawShop(); $('start').textContent = 'START'; requestAnimationFrame(t => { last = t; frame(t); });
 }
+// ---------- Two players (js/net.js). The game's own rules stay as they are; these wrappers pass effects, meals and damage to the right dinosaur ----------
+const tooNear = (x, z, d) => { const p = near(x, z); return Math.hypot(x - p.x, z - p.z) < d + (d > 20 ? p.s * 3 : 0); };
+gore = net.fx(1, gore); explode = net.fx(2, explode); dust = net.fx(3, dust); debris = net.fx(4, debris);
+banner = net.wrapBanner(banner); dna = net.wrapDna(dna); hurt = net.wrapHurt(hurt); fling = net.wrapFling(fling); shootAt = net.wrapShoot(shootAt);
+resolveBite = net.ask('bite', resolveBite); roarBlast = net.ask('roar', roarBlast); hitBuilding = net.ask('hb', hitBuilding); damageVehicle = net.ask('hv', damageVehicle);
+net.bind({ G, save, City, Dino, humans, cars, carMesh, lightbar, tanks, helis, shells, flames, ruins, blood, fire, tracers, sfx, dino, scene, CIV, NCAR, BOSSES, burnt, $, fmt,
+  get dragon() { return dragon; }, set dragon(v) { dragon = v; }, get dragonModel() { return dragonModel ||= new Dragon(); },
+  fx: { 1: (...a) => gore(...a), 2: (...a) => explode(...a), 3: (...a) => dust(...a), 4: (...a) => debris(...a) },
+  fn: { banner: (...a) => banner(...a), dna: n => dna(n), hurt: (...a) => hurt(...a), resolveBite: () => resolveBite(), roarBlast: () => roarBlast(), hitBuilding: (r, d) => hitBuilding(r, d), damageVehicle: (v, d) => damageVehicle(v, d),
+    spawnTank, spawnHeli, clearArmy, resetRun, toMenu, mapRect, store, drawPlace: () => drawPlace() } });
 boot();

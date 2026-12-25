@@ -76,15 +76,19 @@ const state = { open: ['city'], at: 'city', beat: {} };   // beat: bosses beaten
 const take = raw => { try { const s = JSON.parse(raw || '{}'); for (const id of s.open || []) if (LIST.some(w => w.id === id) && !state.open.includes(id)) state.open.push(id); if (s.at) state.at = s.at; for (const k in s.beat || {}) state.beat[k] = Math.max(state.beat[k] || 0, +s.beat[k] || 0); } catch (e) { } };
 try { take(localStorage.getItem(KEY)); } catch (e) { }
 try { take(sessionStorage.getItem(KEY)); } catch (e) { }
+const visit = (/[#&]v=([a-z]+)/.exec(location.hash) || [])[1];   // a friend's game in a place that is not open here: a visit opens nothing
 const fromHash = (/[#&]w=([a-z]+)/.exec(location.hash) || [])[1], hashOpen = (/[#&]o=([a-z,]+)/.exec(location.hash) || [])[1];
 if (hashOpen) take(JSON.stringify({ open: hashOpen.split(',') }));
 const keep = () => { const j = JSON.stringify(state); try { localStorage.setItem(KEY, j); } catch (e) { } try { sessionStorage.setItem(KEY, j); } catch (e) { } };
 const isOpen = w => state.open.includes(w.id);
-export const W = LIST.find(w => w.id === (fromHash || state.at) && isOpen(w)) || CITY;
+export const W = LIST.find(w => w.id === visit) || LIST.find(w => w.id === (fromHash || state.at) && isOpen(w)) || CITY;
+export const visiting = W.id === visit && !isOpen(W);
+// Reloads the page into a friend's place and joins their game there.
+export function goVisit(id, code) { const w = LIST.find(x => x.id === id); if (!w) return false; try { location.hash = (isOpen(w) ? 'w=' : 'v=') + id + '&j=' + code; } catch (e) { return false; } location.reload(); return true; }
 export const need = w => w.i;                       // bosses to beat in the place before, counted over all lives, to open this one
 // Called when a boss falls. Returns the place that just opened, if any.
 export function bossBeaten(level) {
-  state.beat[W.id] = (state.beat[W.id] || 0) + 1; keep(); const next = LIST[W.i + 1]; if (!next || isOpen(next) || state.beat[W.id] < need(next)) return null;
+  if (visiting) return null; state.beat[W.id] = (state.beat[W.id] || 0) + 1; keep(); const next = LIST[W.i + 1]; if (!next || isOpen(next) || state.beat[W.id] < need(next)) return null;
   state.open.push(next.id); keep(); return next;
 }
 function travel(w) {

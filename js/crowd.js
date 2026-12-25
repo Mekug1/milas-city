@@ -66,6 +66,7 @@ export class Humans {
         else if(id>5.5&&id<6.5) col=kind>.5?iC*.6:mix(vec3(.06,.04,.03),vec3(.6,.42,.15),step(.75,h(seed+7.)));
         else if(id>6.5) col=vec3(.03);
         vC=col*(${G3(W.pAmb)}+${G3(W.pSun)}*max(dot(n,sun),0.)+${G3(W.pSky)}*max(n.y,0.));
+        vC+=${G3(W.pSun)}*pow(1.-max(dot(n,normalize(cameraPosition-p)),0.),3.)*(.5+.5*dot(n,sun))*.22;
         vec4 mv=viewMatrix*vec4(p,1.); vF=-mv.z; gl_Position=projectionMatrix*mv;}`,
       fragmentShader: `varying vec3 vC;varying float vF;uniform vec3 fogC;uniform float fogD;
       void main(){gl_FragColor=vec4(mix(fogC,vC,exp(-fogD*fogD*vF*vF)),1.);
@@ -140,7 +141,7 @@ export class Particles {
       vertexShader: 'attribute vec4 col;attribute vec2 sz;varying vec4 vC;uniform float px;void main(){vC=col;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=min(sz.x*px/max(-m.z,.1),px*.5);gl_Position=projectionMatrix*m;if(col.a<=0.)gl_Position=vec4(2.,2.,2.,1.);}',
       fragmentShader: `varying vec4 vC;void main(){float d=length(gl_PointCoord-.5)*2.;${additive ? 'float a=pow(max(1.-d,0.),1.5);if(a<.01)discard;gl_FragColor=vec4(vC.rgb,vC.a*a);' : `float hard=step(.93,vC.a),a=mix(smoothstep(1.,.15,d),smoothstep(1.,.8,d),hard);if(a<.01)discard;
       vec2 q=gl_PointCoord*2.-1.;float nz=sqrt(max(1.-d*d,0.));vec3 nn=vec3(q.x,-q.y,nz);float df=.72+.38*max(dot(nn,normalize(vec3(-.5,.6,.6))),0.),sp=pow(max(dot(nn,normalize(vec3(-.35,.5,.8))),0.),70.);
-      gl_FragColor=vec4(vC.rgb*mix(1.,df,hard)+vec3(1.,.75,.6)*sp*hard*.4,vC.a*a);`}
+      gl_FragColor=vec4(vC.rgb*mix(1.,df,hard)+vec3(1.,.75,.6)*sp*hard*.2,vC.a*a);`}
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));

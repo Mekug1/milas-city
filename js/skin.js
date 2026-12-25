@@ -35,7 +35,7 @@ export function skinMaterial(o = {}) {
       float fb=texture2D(uN,vRest.zy*.11+vRest.x*.07).r, skin=step(.5,vSkin), sc=mix(.8,tx.r,det), tn=mix(.5,tx.g,det);
       float st=smoothstep(.34,.66,sin(vRest.z*uStripe.x+sin(vRest.y*3.)*1.2+vRest.x*1.5+fb*5.)*.5+.5)*smoothstep(uStripe.y,uStripe.z,rn.y)*uStripe.w*skin;
       diffuseColor.rgb=mix(diffuseColor.rgb,uStripeCol,st);
-      diffuseColor.rgb*=mix(1.,(.5+.55*sc)*(.82+.36*tn)*(.8+.4*fb),skin);
+      diffuseColor.rgb*=mix(1.,.6+.4*smoothstep(-.95,.25,rn.y),step(.2,vSkin)); diffuseColor.rgb*=mix(1.,(.5+.55*sc)*(.82+.36*tn)*(.8+.4*fb),skin);
       float wet=smoothstep(.2,.8,vWet+(fb-.5)*1.3*step(.004,vWet));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.006,.008),wet);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -45,7 +45,9 @@ export function skinMaterial(o = {}) {
       vec3 Vv=normalize(vViewPosition);
       #if NUM_DIR_LIGHTS > 0
       { vec3 Hh=normalize(directionalLights[0].direction+Vv); float sp=pow(max(dot(normal,Hh),0.),mix(26.,80.,wet))*mix(.10+.16*sc,.9,wet);
-        totalEmissiveRadiance+=directionalLights[0].color*sp*.4; }
+        totalEmissiveRadiance+=directionalLights[0].color*sp*.4;
+        vec3 Ld=directionalLights[0].direction; float thin=step(.2,vSkin)*step(vSkin,.3), edge=1.-max(dot(normal,Vv),0.), back=pow(max(dot(Vv,-Ld),0.),2.);
+        totalEmissiveRadiance+=directionalLights[0].color*(vec3(.95,.22,.10)*back*edge*edge*.13*step(.5,vSkin)+vColor.rgb*vec3(2.4,.9,.5)*abs(dot(normal,Ld))*thin*.5); }
       #endif
       { float fr=pow(1.-max(dot(normal,Vv),0.),3.); vec3 rd=inverseTransformDirection(reflect(-Vv,normal),viewMatrix); rd.y=abs(rd.y);
         totalEmissiveRadiance+=min(skyCol(normalize(rd)),vec3(1.2))*fr*(.20+.45*wet); }

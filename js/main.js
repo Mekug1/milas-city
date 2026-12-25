@@ -29,7 +29,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .3,
 scene.fog = new THREE.FogExp2(new THREE.Color().setRGB(...W.fog), W.fogD); fogUniforms.fogC.value = scene.fog.color; fogUniforms.fogD.value = scene.fog.density;
 scene.add(new THREE.HemisphereLight(new THREE.Color().setRGB(...W.hemiSky), new THREE.Color().setRGB(...W.hemiGround), W.hemiI));
 const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(...W.sunCol), W.sunI); scene.add(sun, sun.target);
-sun.castShadow = true; sun.shadow.bias = -.0006; sun.shadow.normalBias = .35; sun.shadow.camera.near = 10; sun.shadow.camera.far = 420;
+sun.castShadow = true; sun.shadow.radius = 2.5; sun.shadow.bias = -.0006; sun.shadow.normalBias = .35; sun.shadow.camera.near = 10; sun.shadow.camera.far = 420;
 const Q = { pr: Math.min(devicePixelRatio || 1, touchDevice ? 1.5 : 2), cap: Math.min(devicePixelRatio || 1, touchDevice ? 1.6 : 2), shadows: true, acc: 0, n: 0 };
 function setShadows(on, size) { Q.shadows = on; sun.castShadow = on; if (on && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
 setShadows(true, touchDevice ? 1024 : 2048);

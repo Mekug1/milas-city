@@ -41,7 +41,7 @@ function geometry() {
   const N = B.pos.length / 3, col = new Float32Array(N * 3), skin = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const y = B.pos[i * 3 + 1], z = B.pos[i * 3 + 2], x = B.pos[i * 3], ny = B.nor[i * 3 + 1], reg = B.reg[i]; let c;
-    skin[i] = reg === 0 ? 1 : reg === 3 ? -1 : 0;
+    skin[i] = reg === 0 ? 1 : reg === 3 ? -1 : reg === 4 ? .25 : 0;
     if (reg === 2) c = [.75, .68, .5]; else if (reg === 3) c = [3, 1.2, .08]; else if (reg === 1) c = [.05, .02, .02]; else if (reg === 4) c = [.42, .07, .04];
     else { const belly = smooth(.1, -.7, ny) * smooth(-4, -1.5, z), n = .8 + .4 * Math.abs(Math.sin(x * 31 + y * 17 + z * 23)), ember = smooth(.3, .9, Math.sin(z * 4 + y * 2) * .5 + .5) * belly; const back = smooth(.2, .9, ny); c = [.13, .022, .025].map((v, k) => (v * (1 - back * .6) * (1 - belly) + [.42, .09, .03][k] * belly) * n + [1.1, .3, .02][k] * ember * .6); if (i >= base && ny > .4) { c = [.6, .1, .05]; skin[i] = 0; } }
     col.set(c, i * 3);

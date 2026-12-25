@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>Milas City</title>
+<meta name="claude:search" content="Milas City is a 3D action game played in the browser on a phone, iPad or computer. You play a dinosaur seen over the shoulder that roams a city at dusk, eats people, grows bigger, and fights police, soldiers, tanks and helicopters in boss levels. It has touch controls, a start menu with upgrades, scaly creatures, glowing lights and a dark orange sunset look, and resembles an open world city rampage game.">
+<link rel="artifact-thumbnail" href="thumb.jpg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<meta name="apple-mobile-web-app-title" content="Milas City">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--u:clamp(7px,1.75vmin,13px);--bone:#f6e9d2;--blood:#d3221f;--hot:#ff7a2f;--ink:#170b0e;--panel:rgba(23,11,14,.8);
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#170b0e;color:var(--bone);font:600 calc(var(--u)*1.7)/1.2 "Barlow Condensed","Arial Narrow",Arial,sans-serif;overscroll-behavior:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--bone);outline-offset:3px}
+h1,h2{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;margin:0;line-height:1.02;letter-spacing:.01em}
+.layer{position:fixed;inset:0;pointer-events:none;transition:opacity .5s}
+.hide{opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
+#touch{position:fixed;inset:0;touch-action:none}
+#vig{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,10,10,.75) 100%)}
+
+/* HUD */
+#tl{position:absolute;left:calc(var(--sl) + var(--u)*1.4);top:calc(var(--st) + var(--u)*1.2);width:min(34vw,calc(var(--u)*30))}
+.bar{height:calc(var(--u)*1.7);background:rgba(23,11,14,.72);border:2px solid rgba(246,233,210,.85);border-radius:3px;overflow:hidden;position:relative}
+.bar i{display:block;height:100%;width:100%;background:var(--blood);transform-origin:left}
+#stam{height:calc(var(--u)*.7);margin-top:3px;border-width:1px;width:70%}#stam i{background:var(--hot)}
+#stats{margin-top:calc(var(--u)*.5);font-size:calc(var(--u)*2);text-shadow:0 2px 3px #000}
+#stats b{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;font-size:calc(var(--u)*2.5)}
+#tc{position:absolute;left:50%;top:calc(var(--st) + var(--u)*1.2);transform:translateX(-50%);text-align:center;width:min(44vw,calc(var(--u)*40))}
+#heat{display:flex;gap:calc(var(--u)*.5);justify-content:center;align-items:center;text-shadow:0 2px 3px #000;font-size:calc(var(--u)*1.6)}
+#heat i{width:calc(var(--u)*1.7);height:calc(var(--u)*1.7);background:rgba(23,11,14,.7);border:2px solid rgba(246,233,210,.6);transform:rotate(45deg);margin:0 calc(var(--u)*.3)}
+#heat i.on{background:var(--blood);border-color:var(--bone);box-shadow:0 0 10px var(--blood)}
+#boss{margin-top:calc(var(--u)*1);}#boss .bar i{background:var(--hot)}#boss span{display:block;font-family:"Bowlby One",Impact,sans-serif;font-weight:400;font-size:calc(var(--u)*1.8);text-shadow:0 2px 3px #000;margin-bottom:3px}
+#banner{position:absolute;left:0;right:0;top:27%;text-align:center;font-family:"Bowlby One",Impact,sans-serif;font-size:calc(var(--u)*5.4);line-height:1;color:var(--bone);text-shadow:0 4px 0 #6d0d0d,0 6px 18px #000;opacity:0;transform:scale(.8);transition:opacity .25s,transform .25s}
+#banner.on{opacity:1;transform:scale(1)}#banner small{display:block;font:700 calc(var(--u)*2.2)/1.4 "Barlow Condensed",Arial,sans-serif;text-shadow:0 2px 4px #000;color:var(--hot)}
+#tr{position:absolute;right:calc(var(--sr) + var(--u)*1.4);top:calc(var(--st) + var(--u)*1.2);display:flex;gap:calc(var(--u)*1);align-items:flex-start}
+#map{width:calc(var(--u)*13);height:calc(var(--u)*13);border-radius:50%;border:2px solid rgba(246,233,210,.85);background:#170b0e}
+#pause{pointer-events:auto;width:calc(var(--u)*5);height:calc(var(--u)*5);min-width:44px;min-height:44px;background:var(--panel);border:2px solid rgba(246,233,210,.7);border-radius:6px;display:grid;place-items:center}
+#pause::before{content:"";width:35%;height:40%;border-left:.32em solid var(--bone);border-right:.32em solid var(--bone)}
+#dnaPop{position:absolute;right:0;top:calc(var(--u)*16.8);width:calc(var(--u)*13);text-align:center;font-family:"Bowlby One",Impact,sans-serif;font-size:calc(var(--u)*2.4);color:var(--hot);text-shadow:0 2px 4px #000;opacity:0;transform:translateY(.5em);transition:opacity .2s,transform .2s}#dnaPop.on{opacity:1;transform:none}
+#dnaHud{position:absolute;right:0;top:calc(var(--u)*14.2);width:calc(var(--u)*13);text-align:center;text-shadow:0 2px 3px #000;font-size:calc(var(--u)*1.9)}
+.btn{position:absolute;pointer-events:auto;border-radius:50%;background:rgba(23,11,14,.55);border:3px solid rgba(246,233,210,.8);font-family:"Bowlby One",Impact,sans-serif;font-size:calc(var(--u)*1.9);display:grid;place-items:center;touch-action:none;overflow:hidden}
+.btn.down{background:rgba(211,34,31,.85);transform:scale(.94)}
+.btn u{position:absolute;inset:0;background:rgba(23,11,14,.8);transform-origin:bottom;transform:scaleY(0);text-decoration:none}
+.btn span{position:relative}
+#bBite{right:calc(var(--sr) + var(--u)*3);bottom:calc(var(--sb) + var(--u)*4);width:calc(var(--u)*13);height:calc(var(--u)*13);font-size:calc(var(--u)*2.8);background:rgba(211,34,31,.5)}
+#bRoar{right:calc(var(--sr) + var(--u)*17.5);bottom:calc(var(--sb) + var(--u)*2.5);width:calc(var(--u)*9.5);height:calc(var(--u)*9.5)}
+#bRun{right:calc(var(--sr) + var(--u)*5);bottom:calc(var(--sb) + var(--u)*18.5);width:calc(var(--u)*9.5);height:calc(var(--u)*9.5)}
+#stick{position:absolute;width:calc(var(--u)*15);height:calc(var(--u)*15);margin:calc(var(--u)*-7.5);border-radius:50%;border:3px solid rgba(246,233,210,.5);background:rgba(23,11,14,.3);left:calc(var(--sl) + var(--u)*13);bottom:calc(var(--sb) + var(--u)*-1);top:auto}
+#stick i{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22%;border-radius:50%;background:rgba(246,233,210,.8)}
+#stick.free{bottom:auto}
+@media (hover:hover) and (pointer:fine){#stick,.btn{display:none}}
+#keys{position:absolute;left:0;right:0;bottom:calc(var(--u)*1.5);text-align:center;font-size:calc(var(--u)*1.7);text-shadow:0 2px 3px #000;opacity:.85;display:none}
+@media (hover:hover) and (pointer:fine){#keys{display:block}}
+
+/* Menu */
+#menu{pointer-events:none;display:flex;justify-content:space-between;align-items:stretch;padding:calc(var(--st) + var(--u)*2) calc(var(--sr) + var(--u)*2.5) calc(var(--sb) + var(--u)*2) calc(var(--sl) + var(--u)*3);background:linear-gradient(90deg,rgba(23,11,14,.55),rgba(23,11,14,0) 38%,rgba(23,11,14,0) 52%,rgba(23,11,14,.72))}
+#title{align-self:flex-start}
+#title h1{font-size:clamp(34px,calc(var(--u)*8.4),104px);color:var(--bone);text-shadow:0 .06em 0 #7a0f0f,0 .1em .35em rgba(0,0,0,.7)}
+#title p{margin:.5em 0 0;font-size:calc(var(--u)*2.4);text-shadow:0 2px 4px #000;max-width:18em}
+#best{margin-top:.4em;color:var(--hot);font-size:calc(var(--u)*2)}
+#shop{pointer-events:auto;width:min(46vw,calc(var(--u)*40));display:flex;flex-direction:column;gap:calc(var(--u)*.9);justify-content:flex-end}
+#dna{font-size:calc(var(--u)*2.2);text-align:right;text-shadow:0 2px 4px #000}#dna b{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;font-size:calc(var(--u)*3);color:var(--hot)}
+.up{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px calc(var(--u)*1.2);align-items:center;background:var(--panel);border-left:4px solid var(--blood);padding:calc(var(--u)*.9) calc(var(--u)*1.2);border-radius:3px}
+.up h2{font-size:calc(var(--u)*2.2)}.up p{margin:0;font-size:calc(var(--u)*1.75);opacity:.9;grid-column:1}
+.up .pips{display:flex;gap:3px;grid-column:1}.up .pips i{flex:1;max-width:1.6em;height:calc(var(--u)*.7);background:rgba(246,233,210,.22)}.up .pips i.on{background:var(--hot)}
+.up button{grid-column:2;grid-row:1/4;min-width:calc(var(--u)*9.5);min-height:44px;padding:.35em .7em;background:var(--bone);color:var(--ink);border-radius:3px;font-weight:700;font-size:calc(var(--u)*1.9);line-height:1.05}
+.up button:disabled{background:rgba(246,233,210,.25);color:rgba(246,233,210,.7)}
+.up button small{display:block;font-size:.8em;font-weight:600}
+#start,.big{font-family:"Bowlby One",Impact,sans-serif;font-size:calc(var(--u)*3.6);background:var(--blood);color:var(--bone);padding:.32em 1em;min-height:48px;border-radius:4px;box-shadow:0 .14em 0 #6d0d0d;pointer-events:auto}
+#start:active,.big:active{transform:translateY(.1em);box-shadow:0 .04em 0 #6d0d0d}
+.ghost{background:var(--panel);box-shadow:inset 0 0 0 2px rgba(246,233,210,.7)}
+#hint{font-size:calc(var(--u)*1.6);opacity:.85;text-align:right;text-shadow:0 2px 3px #000}
+
+/* Death and pause */
+.sheet{display:grid;place-items:center;background:rgba(40,4,6,.55)}
+.sheet>div{pointer-events:auto;text-align:center;max-width:92vw}
+.sheet h2{font-size:calc(var(--u)*7.5);text-shadow:0 .06em 0 #7a0f0f,0 .1em .4em #000}
+.sheet p{font-size:calc(var(--u)*2.3);margin:.5em 0 1em;text-shadow:0 2px 4px #000}
+.sheet .row{display:flex;gap:calc(var(--u)*1.6);justify-content:center;flex-wrap:wrap}
+#rotate{position:fixed;inset:0;background:#170b0e;display:none;place-items:center;text-align:center;padding:2em;z-index:9;font-size:20px}
+#rotate h2{font-size:30px;margin-bottom:.5em}
+@media (orientation:portrait) and (pointer:coarse) and (max-width:700px){#rotate{display:grid}}
+@media (prefers-reduced-motion:reduce){.layer,#banner{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="touch"></div>
+<div id="vig"></div>
+
+<div id="hud" class="layer hide">
+  <div id="tl"><div class="bar" id="hp"><i></i></div><div class="bar" id="stam"><i></i></div><div id="stats"><b id="size">2,7 m</b> høj · <b id="eaten">0</b> spist</div></div>
+  <div id="tc"><div id="heat">TRUSSEL <i></i><i></i><i></i><i></i><i></i></div><div id="boss" class="hide"><span id="bossName"></span><div class="bar"><i></i></div></div></div>
+  <div id="tr"><button id="pause" aria-label="Pause"></button><div><canvas id="map" width="144" height="144"></canvas><div id="dnaHud">DNA <b id="dnaRun">0</b></div><div id="dnaPop"></div></div></div>
+  <div id="banner"></div>
+  <div id="stick"><i></i></div>
+  <button class="btn" id="bRun"><span>SPURT</span></button>
+  <button class="btn" id="bRoar"><u></u><span>BRØL</span></button>
+  <button class="btn" id="bBite"><span>BID</span></button>
+  <div id="keys">WASD: gå · Mus: kig · Mellemrum eller klik: bid (også biler og bygninger) · E: brøl · Shift: spurt · P: pause</div>
+</div>
+
+<div id="menu" class="layer">
+  <div id="title"><h1>MILAS<br>CITY</h1><p>Æd byen. Voks dig kæmpestor. Overlev hæren.</p><div id="best"></div></div>
+  <div id="shop">
+    <div id="dna">DNA <b id="dnaN">0</b></div>
+    <div id="ups"></div>
+    <button id="start">Indlæser …</button>
+    <div id="hint">Bid biler og bygninger i stykker: menneskerne indeni tæller med. Bosser giver mest DNA.</div>
+  </div>
+</div>
+
+<div id="dead" class="layer sheet hide"><div><h2>NEDLAGT</h2><p id="deadTxt"></p><div class="row"><button class="big" id="revive">GENOPLIV</button><button class="big ghost" id="toMenu">OPGRADER</button></div></div></div>
+<div id="paused" class="layer sheet hide"><div><h2>PAUSE</h2><p></p><div class="row"><button class="big" id="resume">FORTSÆT</button><button class="big ghost" id="sound">LYD: TIL</button><button class="big ghost" id="quit">TIL MENUEN</button></div></div></div>
+<div id="rotate"><div><h2>Vend telefonen</h2>Milas City spilles vandret.</div></div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

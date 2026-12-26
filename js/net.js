@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clamp, damp, angDiff, smooth, R } from './util.js';
 import { W, visiting, goVisit, bossBeaten } from './worlds.js';
 
-const VER = 2, ABC = 'ABCDEFGHJKLMNPRSTUVXYZ23456789', PRE = 'milas-city-v1-', TAU = Math.PI * 2;
+const VER = 3, ABC = 'ABCDEFGHJKLMNPRSTUVXYZ23456789', PRE = 'milas-city-v1-', TAU = Math.PI * 2;
 const SND = ['scream', 'squish', 'crunch', 'carSmash', 'buildingHit', 'metal', 'roar'], QUIET = [...SND, 'shot', 'boom', 'collapse'];
 const DST = ['dive', 'ground', 'bite', 'breath', 'takeoff', 'strafe', 'hover', 'dead'];
 const r1 = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v, r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
@@ -68,7 +68,7 @@ export class Net {
     this.hid = new Int16Array(c.humans.max).fill(-1); this.hslot = new Int16Array(1024).fill(-1); this.hseen = new Uint8Array(c.humans.max); this.hcol = new Uint16Array(c.humans.max);
     this.hx = new Float32Array(c.humans.max); this.hy = new Float32Array(c.humans.max); this.hz = new Float32Array(c.humans.max); this.hyaw = new Float32Array(c.humans.max);
     this.cid = new Int16Array(c.NCAR).fill(-1); this.cslot = new Int16Array(256).fill(-1); this.cseen = new Uint8Array(c.NCAR); this.ccol = new Uint16Array(c.NCAR).fill(65535);
-    this.gr = new Set(); this.gshell = []; this.gflame = []; this.gd = null;
+    this.gr = new Set(); this.gshell = []; this.gflame = []; this.gds = [];
     this.ui();
     let j = ''; try { j = (/[#&]j=([A-Z0-9]{5})/.exec(location.hash) || [])[1] || ''; if (j) history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/[#&]j=[A-Z0-9]{5}/, m => m[0] === '#' ? '#' : '').replace(/^#&/, '#')); } catch (e) { }
     if (j && this.ok) { const go = () => G.mode === 'load' ? setTimeout(go, 200) : (this.open(), this.join(j)); go(); }
@@ -229,8 +229,8 @@ export class Net {
     u8(Math.min(c.shells.length, 30)); for (const s of c.shells.slice(0, 30)) { pos(s.x); pos(s.z); u8(clamp(Math.round(s.y * 4), 0, 255)); dv.setInt8(o++, clamp(Math.round(s.vx * 2), -127, 127)); dv.setInt8(o++, clamp(Math.round(s.vy * 2), -127, 127)); dv.setInt8(o++, clamp(Math.round(s.vz * 2), -127, 127)); }
     u8(Math.min(c.flames.length, 80)); for (const f of c.flames.slice(0, 80)) { pos(f.x); pos(f.z); }
     u16(Math.min(c.ruins.length, 500)); for (const u of c.ruins.slice(0, 500)) u16(u.r.bi ??= c.City.buildings.indexOf(u.r));
-    const d = c.dragon; u8(d ? 1 : 0);
-    if (d) { pos(d.x); pos(d.z); pos(d.y); ang(d.yaw); u8(clamp(Math.round(d.sc * 20), 0, 255)); u8(Math.max(0, DST.indexOf(d.state))); frac(d.jaw); u8(d.bite < 0 ? 255 : clamp(Math.round(d.bite * 200), 0, 250)); frac(d.dead); u8(d.alive ? 1 : 0); }
+    u8(Math.min(c.dragons.length, 6));
+    for (const d of c.dragons.slice(0, 6)) { u8(d.slot | (d.kind << 4) | (d.wait > 0 ? 128 : 0)); pos(d.x); pos(d.z); pos(d.y); ang(d.yaw); u8(clamp(Math.round(d.sc * 20), 0, 255)); u8(Math.max(0, DST.indexOf(d.state))); frac(d.jaw); u8(d.bite < 0 ? 255 : clamp(Math.round(d.bite * 200), 0, 250)); frac(d.dead); u8(d.alive ? 1 : 0); }
     this.send(this.buf.slice(0, o));
   }
 
@@ -238,11 +238,11 @@ export class Net {
   enterGuest() {
     const c = this.c, h = c.humans; this.role = 2; this.q = this.newQ(); this.friendIn(); c.fn.clearArmy();
     for (let i = 0; i < h.max; i++) h.state[i] = 9; this.hid.fill(-1); this.hslot.fill(-1); for (const k of c.cars) k.state = 3; this.cid.fill(-1); this.cslot.fill(-1); this.ccol.fill(65535);
-    this.gr.clear(); for (const u of c.ruins) this.gr.add(u.r.bi ??= c.City.buildings.indexOf(u.r)); c.ruins.length = 0; this.gshell = []; this.gflame = []; this.gd = null; this.seqIn = -1; this.lastSnap = performance.now();
+    this.gr.clear(); for (const u of c.ruins) this.gr.add(u.r.bi ??= c.City.buildings.indexOf(u.r)); c.ruins.length = 0; this.gshell = []; this.gflame = []; this.gds = []; this.seqIn = -1; this.lastSnap = performance.now();
     c.fn.resetRun(); this.say('Du er med i din vens by. Tryk START.'); this.close();
   }
   leaveGuest() {
-    const c = this.c, h = c.humans; this.role = 0; this.friendOut(); c.dragon = this.gd ? this.gd : c.dragon; c.fn.clearArmy(); this.gd = null; c.flames.length = 0;
+    const c = this.c, h = c.humans; this.role = 0; this.friendOut(); c.fn.clearArmy(); this.gds = []; c.flames.length = 0;
     for (let i = 0; i < h.max; i++) { h.state[i] = 9; h.tm[i] = R() * 2; } for (const k of c.cars) { k.state = 3; k.tm = R(); k.pol = false; }
     for (const i of this.gr) c.ruins.push({ r: c.City.buildings[i], t: 4 }); this.gr.clear(); c.G.heat = 0; c.G.level = 0;
     if (c.G.mode !== 'menu' && c.G.mode !== 'load') c.fn.toMenu(); else c.fn.resetRun();
@@ -295,14 +295,18 @@ export class Net {
     n = u16(); const now = new Set(); for (let k = 0; k < n; k++) now.add(u16());
     for (const i of now) if (!this.gr.has(i)) { const r = c.City.buildings[i]; if (!r) continue; if (r.dead || c.City.damageBuilding(r, 1e9)) { this.gr.add(i); c.fn.mapRect(r, '#5b4a45'); const d = Math.hypot(r.x - me.x, r.z - me.z); if (d < 150) c.sfx.collapse(1.2 + r.h * .025, clamp(1.2 - d / 130, .1, 1)); } }
     for (const i of this.gr) if (!now.has(i)) { const r = c.City.buildings[i]; if (!r.dead || c.City.restoreBuilding(r)) { this.gr.delete(i); c.fn.mapRect(r, '#1d1416'); } }
-    // the dragon
-    if (u8()) {
-      const x = pos(), z = pos(), y = pos(), yaw = ang(), sc = u8() / 20, st = DST[u8()] || 'ground', jaw = u8() / 255, b = u8(), dead = u8() / 255, alive = !!u8(); let d = this.gd;
-      if (!d) { d = this.gd = { m: c.dragonModel, x, y, z, yaw, sc, state: st, alive, dead, jaw, bite: -1, tm: 0, hp: 1, max: 1, isBoss: true }; c.scene.add(d.m.root); c.dragon = d; }
-      if (st !== d.state && alive) { const dd = Math.hypot(x - me.x, z - me.z), v = clamp(1.3 - dd / 110, 0, 1); if (v > .05 && (st === 'bite' || st === 'breath' || st === 'takeoff' || (st === 'dive' && d.state === 'hover'))) c.sfx.roar(st === 'bite' ? 4 : 5, v * (st === 'bite' ? .5 : .9), st === 'bite'); }
-      if (d.alive && !alive) { const dd = Math.hypot(x - me.x, z - me.z); c.sfx.roar(5.5, clamp(1.3 - dd / 110, .1, 1)); }
-      d.tx = x; d.ty = y; d.tz = z; d.tyaw = yaw; d.sc = sc; d.state = st; d.jaw = jaw; d.bite = b === 255 ? -1 : b / 200; d.dead = dead; d.alive = alive;
-    } else if (this.gd) { c.scene.remove(this.gd.m.root); if (c.dragon === this.gd) c.dragon = null; this.gd = null; }
+    // the dragons: one, or a whole family
+    const seen = new Set();
+    for (let n = u8(); n > 0; n--) {
+      const hd = u8(), slot = hd & 15, kind = hd >> 4 & 7, wait = hd >> 7;
+      const x = pos(), z = pos(), y = pos(), yaw = ang(), sc = u8() / 20, st = DST[u8()] || 'ground', jaw = u8() / 255, b = u8(), dead = u8() / 255, alive = !!u8(); let d = this.gds.find(o => o.slot === slot); seen.add(slot);
+      if (!d) { d = { m: c.dragonModelAt(slot, kind), slot, kind, x, y, z, yaw, sc, state: st, alive, dead, jaw, bite: -1, tm: 0, hp: 1, max: 1, isBoss: true }; this.gds.push(d); c.dragons.push(d); c.scene.add(d.m.root); }
+      const small = kind === 2;
+      if (st !== d.state && alive && !wait) { const dd = Math.hypot(x - me.x, z - me.z), v = clamp(1.3 - dd / 110, 0, 1); if (v > .05 && (st === 'bite' || st === 'breath' || st === 'takeoff' || (st === 'dive' && d.state === 'hover'))) c.sfx.roar(small ? 2.2 : st === 'bite' ? 4 : 5, v * (st === 'bite' ? .5 : .9), st === 'bite'); }
+      if (d.alive && !alive) { const dd = Math.hypot(x - me.x, z - me.z); c.sfx.roar(small ? 2.4 : 5.5, clamp(1.3 - dd / 110, .1, 1)); }
+      d.tx = x; d.ty = y; d.tz = z; d.tyaw = yaw; d.sc = sc; d.state = st; d.jaw = jaw; d.bite = b === 255 ? -1 : b / 200; d.dead = dead; d.alive = alive; d.wait = wait;
+    }
+    for (let i = this.gds.length - 1; i >= 0; i--) { const d = this.gds[i]; if (seen.has(d.slot)) continue; c.scene.remove(d.m.root); const k = c.dragons.indexOf(d); if (k >= 0) c.dragons.splice(k, 1); this.gds.splice(i, 1); }
   }
   // Runs in place of the people, traffic and army rules on the friend's device. Returns how loud sirens, tanks and helicopters are.
   guestStep(dt) {
@@ -333,8 +337,8 @@ export class Net {
     }
     for (const s of this.gshell) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; c.fire.add(s.x, s.y, s.z, 0, 0, 0, 1, .7, .3, 1, .9, .12, 0); }
     for (const f of this.gflame) if (R() < dt * 14) c.fire.add(f.x + (R() - .5) * 2, .2, f.z + (R() - .5) * 2, R() - .5, 3 + R() * 3, R() - .5, 1, .45 + R() * .3, .08, 1, 1.6 + R(), .5 + R() * .4, -.1, 1.5);
-    const d = this.gd;
-    if (d) {
+    for (const d of this.gds) {
+      d.m.root.visible = !d.wait; if (d.wait) { d.x = d.tx; d.y = d.ty; d.z = d.tz; d.yaw = d.tyaw; continue; }
       const kd = Math.min(1, dt * 10); d.x += (d.tx - d.x) * kd; d.y += (d.ty - d.y) * kd; d.z += (d.tz - d.z) * kd; const dx0 = d.x - (d.px ?? d.x), dz0 = d.z - (d.pz ?? d.z); d.px = d.x; d.pz = d.z; d.yaw += angDiff(d.yaw, d.tyaw) * kd;
       const dx = p.x - d.x, dz = p.z - d.z, dist = Math.hypot(dx, dz), st = d.state, fly = st === 'dive' || st === 'takeoff' || st === 'strafe' || st === 'hover' ? 1 : 0, fx = Math.sin(d.yaw), fz = Math.cos(d.yaw), f = 3.5 * d.sc, mx = d.x + fx * f, mz = d.z + fz * f, my = d.y + (st === 'breath' ? 2.3 : 3.2) * d.sc;
       if (st === 'breath') for (let i = 0; i < 3; i++) { const sp = 20 + R() * 9, a = (R() - .5) * .34; c.fire.add(mx, my, mz, (fx * Math.cos(a) - fz * Math.sin(a)) * sp, -my * .55 + R() * 3, (fz * Math.cos(a) + fx * Math.sin(a)) * sp, 1, .5 + R() * .35, .08, 1, 1 + R(), .8 + R() * .5, -.06, 3.5); }

@@ -234,48 +234,58 @@ function updateRubble(dt) {
   for (const u of ruins) u.t -= dt; if (ruins.length && (G.t * 2 | 0) !== ((G.t - dt) * 2 | 0)) rebuild(false); for (const r of City.updateCollapse(dt)) { for (let k = 0; k < 3; k++) { const side = R() < .5, sx = R() < .5 ? -1 : 1, x = r.x + (side ? sx * r.w / 2 : (R() - .5) * r.w), z = r.z + (side ? (R() - .5) * r.d : sx * r.d / 2); blood.add(x, R() * r.h * (1 - r.t) * .5, z, (x - r.x) * .25, 1 + R() * 2, (z - r.z) * .25, .36, .29, .26, .5, 3 + R() * 3, 2.5 + R(), -.03, 4); } const d = Math.hypot(r.x - G.p.x, r.z - G.p.z); G.shake = Math.max(G.shake, clamp(1 - d / 80, 0, .6)); } }
 
 // ---------- The dragon ----------
-let dragon = null, dragonModel = null; const flames = [], dm = { x: 0, y: 0, z: 0 };
+let dragon = null, dragonModel = null; const flames = [], dm = { x: 0, y: 0, z: 0 }, dragons = [], dragonModels = [];
+// kind 0 the dragon, 1 his wife, 2 their young: size, life, speed, how fast they attack again, damage, time on the ground, DNA, tint
+const DKIND = [{ sc: [1.25, 2.4, 7], hp: 1, vm: 1, cm: 1, dm: 1, fm: 1, dna: 250, col: [1, 1, 1], stripe: [.02, .012, .014], glow: 0 }, { sc: [1.45, 2.8, 8], hp: 1.3, vm: 1.15, cm: .8, dm: 1.15, fm: 1, dna: 320, col: [.6, 1, 5.5], stripe: [.75, .2, 1], glow: 1.1 }, { sc: [.6, 1.3, 3.4], hp: .4, vm: 1.7, cm: .55, dm: .55, fm: .5, dna: 110, col: [2.4, 3.4, 1.2], stripe: [1, .55, .08], glow: .9 }];
+function dragonModelAt(i, kind = 0) { const m = dragonModels[i] ||= (i === 0 && dragonModel) || new Dragon(); if (i === 0) dragonModel = m; const K = DKIND[kind], U = m.mesh.material.userData.U; m.mesh.material.color.setRGB(...K.col); U.uStripeCol.value.set(...K.stripe); U.uGlow.value = K.glow; return m; }
 const dref = (p = G.p) => 100 * Math.pow(p.s, 1.25) * (1 + G.level * .08);
 function dragonMouth(d, o) { const f = 3.5 * d.sc; o.x = d.x + Math.sin(d.yaw) * f; o.z = d.z + Math.cos(d.yaw) * f; o.y = d.y + (d.state === 'breath' ? 2.3 : 3.2) * d.sc; return o; }
 function dragonLand(d, first) {
-  d.y = 0; d.state = 'ground'; d.cd = first ? 2 : 1.2; d.flyT = 13 + R() * 5; explode(d.x, 1, d.z, 3 * d.sc * .5); dust(d.x, 0, d.z, 40, 3 + d.sc); debris(d.x, .5, d.z, 30, 4); G.shake = 1.3; sfx.boom(1); sfx.roar(4.5, 1);
+  d.y = 0; d.state = 'ground'; d.cd = first ? 2 : 1.2; d.flyT = (13 + R() * 5) * d.fm; explode(d.x, 1, d.z, 3 * d.sc * .5); dust(d.x, 0, d.z, 40, 3 + d.sc); debris(d.x, .5, d.z, 30, 4); G.shake = 1.3; sfx.boom(1); sfx.roar(d.kind === 2 ? 2 : 4.5, 1);
   for (const c of cars) if (c.state === 0 && Math.hypot(c.x - d.x, c.z - d.z) < 5 * d.sc) { c.state = 0; const e = G.eaten, gp = G.gp, dn = G.runDna, sd = save.dna; wreck(c, true); G.eaten = e; G.gp = gp; G.runDna = dn; save.dna = sd; }
-  const p = near(d.x, d.z), dist = Math.hypot(p.x - d.x, p.z - d.z), r = 4.2 * d.sc; if (!first && dist < r && p.y < 3) { hurt(dref(p) * .2, p.x, p.y + p.s, p.z); const k = 14 / (dist || 1); p.vx += (p.x - d.x) * k; p.vz += (p.z - d.z) * k; p.vy = 9; p.ground = false; }
+  const p = near(d.x, d.z), dist = Math.hypot(p.x - d.x, p.z - d.z), r = 4.2 * d.sc; if (!first && dist < r && p.y < 3) { hurt(dref(p) * .2 * d.dm, p.x, p.y + p.s, p.z); const k = 14 / (dist || 1); p.vx += (p.x - d.x) * k; p.vz += (p.z - d.z) * k; p.vy = 9; p.ground = false; }
 }
-function spawnDragon() {
-  const p = lead(); if (!dragonModel) dragonModel = new Dragon(); const sc = clamp(p.s * 1.25, 2.4, 7); let tx = p.x, tz = p.z, ok = false;
-  for (const dd of [9 + 3.5 * p.s, 13 + 4 * p.s, 7 + 2 * p.s]) { for (const da of [0, .5, -.5, 1, -1]) { const x = p.x + Math.sin(p.yaw + da) * dd, z = p.z + Math.cos(p.yaw + da) * dd; if (!City.solid(x, 1, z, 1.3 * sc) && Math.abs(x) < H + 6 && Math.abs(z) < H + 6) { tx = x; tz = z; ok = true; break; } } if (ok) break; }
+function spawnDragon(kind = 0, off = 0, wait = 0) {
+  const p = lead(), K = DKIND[kind], sc = clamp(p.s * K.sc[0], K.sc[1], K.sc[2]); let tx = p.x, tz = p.z, ok = false, slot = 0; while (dragons.some(d => d.slot === slot)) slot++; const dragonModel = dragonModelAt(slot, kind);
+  for (const dd of [9 + 3.5 * p.s, 13 + 4 * p.s, 7 + 2 * p.s]) { for (const da of [0, .5, -.5, 1, -1]) { const x = p.x + Math.sin(p.yaw + off + da) * dd, z = p.z + Math.cos(p.yaw + off + da) * dd; if (!City.solid(x, 1, z, 1.3 * sc) && Math.abs(x) < H + 6 && Math.abs(z) < H + 6 && !dragons.some(o => Math.hypot(o.tx - x, o.tz - z) < 2.2 * (o.sc + sc))) { tx = x; tz = z; ok = true; break; } } if (ok) break; }
   if (!ok) [tx, tz] = roadSpot(10, 20);
-  const a = Math.atan2(p.x - tx, p.z - tz); dragon = { m: dragonModel, sc, tx, tz, x: tx - Math.sin(a) * 90, y: 110, z: tz - Math.cos(a) * 90, sx: 0, sz: 0, yaw: a, hp: 2400 + G.level * 500 + p.s * 250, state: 'dive', t: 0, cd: 2, flyT: 14, alive: true, isBoss: true, bite: -1, jaw: 0, stag: 0, tm: 0, v: 0, dead: 0 };
-  dragon.sx = dragon.x; dragon.sz = dragon.z; dragon.max = dragon.hp; scene.add(dragonModel.root); dragonModel.root.scale.setScalar(sc); sfx.roar(5, .8); return dragon;
+  const a = Math.atan2(p.x - tx, p.z - tz); dragon = { m: dragonModel, sc, tx, tz, x: tx - Math.sin(a) * 90, y: 110, z: tz - Math.cos(a) * 90, sx: 0, sz: 0, yaw: a, hp: (2400 + G.level * 500 + p.s * 250) * K.hp, state: 'dive', t: 0, cd: 2, flyT: 14 * K.fm, kind, slot, wait, vm: K.vm, cm: K.cm, dm: K.dm, fm: K.fm, alive: true, isBoss: true, bite: -1, jaw: 0, stag: 0, tm: 0, v: 0, dead: 0 };
+  dragon.sx = dragon.x; dragon.sz = dragon.z; dragon.max = dragon.hp; dragons.push(dragon); scene.add(dragonModel.root); dragonModel.root.scale.setScalar(sc); dragonModel.root.position.set(dragon.x, dragon.y, dragon.z); dragonModel.root.visible = !(wait > 0); if (!wait) sfx.roar(kind === 2 ? 2.2 : 5, .8); return dragon;
 }
-function hurtDragon(dmg) {
-  const d = dragon; if (!d || !d.alive) return; d.hp -= dmg; mouth(mth); gore(mth.x, mth.y, mth.z, 30, 1.6); sfx.crunch(); G.shake = Math.max(G.shake, .6); if (R() < .35) sfx.roar(4, .6, true);
-  if (d.hp <= 0) { d.alive = false; d.state = 'dead'; d.tm = 14; sfx.roar(5.5, 1); for (let k = 0; k < 8; k++) gore(d.x + (R() - .5) * 4 * d.sc, 1 + R() * 3 * d.sc, d.z + (R() - .5) * 4 * d.sc, 40, 2); dna(250); G.gp += 25; }
+function hurtDragon(dmg, d = dragon) {
+  if (!d || !d.alive) return; d.hp -= dmg; mouth(mth); gore(mth.x, mth.y, mth.z, 30, 1.6); sfx.crunch(); G.shake = Math.max(G.shake, .6); if (R() < .35) sfx.roar(4, .6, true);
+  if (d.hp <= 0) { d.alive = false; d.state = 'dead'; d.bite = -1; d.tm = 14; sfx.roar(d.kind === 2 ? 2.4 : 5.5, 1); for (let k = 0; k < 8; k++) gore(d.x + (R() - .5) * 4 * d.sc, 1 + R() * 3 * d.sc, d.z + (R() - .5) * 4 * d.sc, 40, 2); dna(DKIND[d.kind].dna); G.gp += d.kind === 2 ? 10 : 25;
+    const left = dragons.filter(o => o.alive); // the family takes a death badly: whoever is left attacks faster and hits harder
+    if (d.kind && left.length) { for (const o of left) { o.cm *= .75; o.vm *= 1.15; o.dm *= 1.08; o.cd = Math.min(o.cd, .4); o.stag = 0; } sfx.roar(5.5, 1); banner(d.kind === 2 ? (left.some(o => o.kind === 1) ? 'MOREN RASER' : 'DEN SIDSTE UNGE RASER') : 'UNGERNE RASER', 'De angriber hurtigere nu', 1.8); } }
 }
 function updateDragon(dt) {
   for (let i = flames.length - 1; i >= 0; i--) { const f = flames[i]; f.t -= dt; if (R() < dt * 14) fire.add(f.x + (R() - .5) * 2, .2, f.z + (R() - .5) * 2, R() - .5, 3 + R() * 3, R() - .5, 1, .45 + R() * .3, .08, 1, 1.6 + R(), .5 + R() * .4, -.1, 1.5); const v = near(f.x, f.z); if (Math.hypot(f.x - v.x, f.z - v.z) < 2 + .4 * v.s && v.y < 1.5) hurt(dref(v) * .07 * dt, v.x, v.y + 1, v.z, true); if (f.t <= 0) flames.splice(i, 1); }
-  const d = dragon; if (!d) return 0; const p = near(d.x, d.z), m = d.m, dx = p.x - d.x, dz = p.z - d.z, dist = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), play = live() && !p.dead; let speedN = 0, fly = 0, pitch = 0; d.cd -= dt; d.t += dt; d.jaw = damp(d.jaw, 0, 6, dt);
+  let loud = 0; for (const d of dragons.slice()) loud = Math.max(loud, stepDragon(d, dt)); dragon = dragons.find(d => d.alive) || dragons[0] || null; return loud;
+}
+function stepDragon(d, dt) {
+  if (d.wait > 0) { d.wait -= dt; if (d.wait <= 0) { d.m.root.visible = true; sfx.roar(d.kind === 2 ? 2.2 : 5, .8); } return 0; }
+  const p = near(d.x, d.z), m = d.m, dx = p.x - d.x, dz = p.z - d.z, dist = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), play = live() && !p.dead; let speedN = 0, fly = 0, pitch = 0; d.cd -= dt / d.cm; d.t += dt; d.jaw = damp(d.jaw, 0, 6, dt);
   const turn = rate => { d.yaw += clamp(angDiff(d.yaw, toP), -rate * dt, rate * dt); };
-  if (d.state === 'dead') { d.dead = Math.min(1, d.dead + dt * 1.2); d.y = damp(d.y, 0, 4, dt); d.tm -= dt; if (d.tm <= 0) { scene.remove(m.root); dragon = null; return 0; } }
+  if (d.state === 'dead') { d.dead = Math.min(1, d.dead + dt * 1.2); d.y = damp(d.y, 0, 4, dt); d.tm -= dt; if (d.tm <= 0) { scene.remove(m.root); dragons.splice(dragons.indexOf(d), 1); return 0; } }
   else if (d.state === 'dive') { const k = Math.min(1, d.t / 2.4), e = k * k; d.x = lerp(d.sx, d.tx, k); d.z = lerp(d.sz, d.tz, k); d.y = 110 * (1 - e); fly = 1; if (k >= 1) { d.x = d.tx; d.z = d.tz; dragonLand(d, d.first !== false); d.first = false; } }
   else if (d.state === 'ground') {
     if (d.stag > 0) { d.stag -= dt; d.jaw = .6; } else {
       turn(1.9); d.flyT -= dt; const reach = 3.9 * d.sc + .5 * p.s, front = Math.abs(angDiff(d.yaw, toP)) < .6;
-      if (dist > reach * .8) { let mx = dx / (dist || 1), mz = dz / (dist || 1); if (dist > 12 && City.flowDir(d.x, d.z, fd)) { mx = fd.x; mz = fd.z; } d.v = damp(d.v, 4.5 + d.sc * 1.5, 2, dt); tmp.x = d.x + mx * d.v * dt; tmp.z = d.z + mz * d.v * dt; tmp.y = 0; City.pushOut(tmp, 1.1 * d.sc); d.x = tmp.x; d.z = tmp.z; speedN = d.v / d.sc; } else d.v = 0;
-      if (play && d.cd <= 0 && front) { if (dist < reach) { d.state = 'bite'; d.t = 0; d.hit = false; sfx.roar(4, .5, true); } else if (dist < 34 && City.sees(d.x, 3 * d.sc, d.z, p.x, p.y + p.s, p.z)) { d.state = 'breath'; d.t = 0; sfx.roar(5, .9); } }
-      if (d.flyT <= 0 && play) { d.state = 'takeoff'; d.t = 0; sfx.roar(4.5, .8); }
+      if (dist > reach * .8) { let mx = dx / (dist || 1), mz = dz / (dist || 1); if (dist > 12 && City.flowDir(d.x, d.z, fd)) { mx = fd.x; mz = fd.z; } d.v = damp(d.v, (4.5 + d.sc * 1.5) * d.vm, 2, dt); tmp.x = d.x + mx * d.v * dt; tmp.z = d.z + mz * d.v * dt; tmp.y = 0; City.pushOut(tmp, 1.1 * d.sc); d.x = tmp.x; d.z = tmp.z; speedN = d.v / d.sc; } else d.v = 0;
+      for (const o of dragons) if (o !== d && o.alive && o.y < 3) { const ox = d.x - o.x, oz = d.z - o.z, od = Math.hypot(ox, oz) || 1, need = 1.5 * (d.sc + o.sc); if (od < need) { const k = (need - od) / od * (o.sc > d.sc ? .5 : .12); d.x += ox * k; d.z += oz * k; } }
+      if (play && d.cd <= 0 && front) { if (dist < reach) { d.state = 'bite'; d.t = 0; d.hit = false; sfx.roar(d.kind === 2 ? 2 : 4, .5, true); } else if (dist < 34 && City.sees(d.x, 3 * d.sc, d.z, p.x, p.y + p.s, p.z)) { d.state = 'breath'; d.t = 0; sfx.roar(d.kind === 2 ? 2.3 : 5, .9); } }
+      if (d.flyT <= 0 && play) { d.state = 'takeoff'; d.t = 0; sfx.roar(d.kind === 2 ? 2.1 : 4.5, .8); }
     }
-  } else if (d.state === 'bite') { turn(.8); d.bite = d.t / .7; if (d.bite > .45 && !d.hit) { d.hit = true; if (dist < 4.4 * d.sc + .5 * p.s && Math.abs(angDiff(d.yaw, toP)) < .8) { hurt(dref(p) * .15, p.x, p.y + p.s, p.z); gore(p.x, p.y + p.s * 1.5, p.z, 24, 1.4); G.shake = 1; } } if (d.t >= .7) { d.bite = -1; d.state = 'ground'; d.cd = 1.4; } }
+  } else if (d.state === 'bite') { turn(.8); d.bite = d.t / .7; if (d.bite > .45 && !d.hit) { d.hit = true; if (dist < 4.4 * d.sc + .5 * p.s && Math.abs(angDiff(d.yaw, toP)) < .8) { hurt(dref(p) * .15 * d.dm, p.x, p.y + p.s, p.z); gore(p.x, p.y + p.s * 1.5, p.z, 24, 1.4); G.shake = 1; } } if (d.t >= .7) { d.bite = -1; d.state = 'ground'; d.cd = 1.4; } }
   else if (d.state === 'breath') { // a sweeping cone of fire; a roar up close breaks it off
     turn(.75); d.jaw = 1; pitch = .5; dragonMouth(d, dm); const fx = Math.sin(d.yaw), fz = Math.cos(d.yaw);
     for (let k = 0; k < 3; k++) { const sp = 20 + R() * 9, a = (R() - .5) * .34; fire.add(dm.x, dm.y, dm.z, (fx * Math.cos(a) - fz * Math.sin(a)) * sp, -dm.y * .55 + R() * 3, (fz * Math.cos(a) + fx * Math.sin(a)) * sp, 1, .5 + R() * .35, .08, 1, 1 + R(), .8 + R() * .5, -.06, 3.5); }
-    if (d.t > .25 && play && dist < 30 && Math.abs(angDiff(d.yaw, toP)) < .3 && p.y < 4 * d.sc) hurt(dref(p) * .13 * dt, p.x, p.y + p.s, p.z, true);
+    if (d.t > .25 && play && dist < 30 && Math.abs(angDiff(d.yaw, toP)) < .3 && p.y < 4 * d.sc) hurt(dref(p) * .13 * d.dm * dt, p.x, p.y + p.s, p.z, true);
     if (R() < dt * 5) { const r = 6 + R() * 20, x = d.x + fx * r, z = d.z + fz * r; if (!City.solid(x, 1, z)) flames.push({ x, z, t: 3 }); }
     if (d.t > 2.3) { d.state = 'ground'; d.cd = 2.6; }
   } else if (d.state === 'takeoff') { fly = 1; d.y = damp(d.y, 20 + d.sc * 3, 1.6, dt); if (d.t > 1.5) { d.state = 'strafe'; d.t = 0; const L = Math.max(dist, 1); d.vx = dx / L; d.vz = dz / L; d.yaw = toP; d.len = dist + 45; } }
   else if (d.state === 'strafe') { fly = 1; pitch = .7; d.jaw = 1; const sp = 26; d.x += d.vx * sp * dt; d.z += d.vz * sp * dt; d.len -= sp * dt; dragonMouth(d, dm); for (let k = 0; k < 2; k++) fire.add(dm.x, dm.y - 2, dm.z, d.vx * 12 + (R() - .5) * 5, -16 - R() * 8, d.vz * 12 + (R() - .5) * 5, 1, .5 + R() * .3, .08, 1, 1.4, .9, 0, 3); d.tm -= dt; if (d.tm <= 0) { d.tm = .12; const x = dm.x + d.vx * 6, z = dm.z + d.vz * 6; if (!City.solid(x, 1, z) && flames.length < 60) flames.push({ x, z, t: 4.5 }); } if (d.len <= 0) { d.state = 'hover'; d.t = 0; } }
-  else if (d.state === 'hover') { fly = 1; turn(2.5); if (d.t > 1.3) { d.state = 'dive'; d.t = 1.2; d.sx = d.x; d.sz = d.z; d.tx = p.x; d.tz = p.z; if (City.solid(d.tx, 1, d.tz, d.sc)) { d.tx = d.x; d.tz = d.z; } d.sx = lerp(d.x, d.tx, -1); d.sz = lerp(d.z, d.tz, -1); d.y0 = d.y; sfx.roar(5, .9); } }
+  else if (d.state === 'hover') { fly = 1; turn(2.5); if (d.t > 1.3) { d.state = 'dive'; d.t = 1.2; d.sx = d.x; d.sz = d.z; d.tx = p.x; d.tz = p.z; if (City.solid(d.tx, 1, d.tz, d.sc)) { d.tx = d.x; d.tz = d.z; } d.sx = lerp(d.x, d.tx, -1); d.sz = lerp(d.z, d.tz, -1); d.y0 = d.y; sfx.roar(d.kind === 2 ? 2.2 : 5, .9); } }
   if (d.state === 'dive' && d.y0) { const k = Math.min(1, d.t / 2.4), q = (k - .5) * 2; d.y = d.y0 * (1 - q * q); }
   if (d.alive && play && d.y < 3 && dist < 1.7 * d.sc + .5 * p.s) { const k = (1.7 * d.sc + .5 * p.s - dist) / (dist || 1) * .6; p.x += dx * k; p.z += dz * k; }
   m.root.position.set(d.x, d.y, d.z); m.root.rotation.y = d.yaw; m.update(dt, { speedN, fly, jaw: d.jaw, look: d.alive ? angDiff(d.yaw, toP) : 0, pitch, bite: d.state === 'bite' ? d.bite : -1, dead: smooth(0, 1, d.dead) });
@@ -357,6 +367,7 @@ const BOSSES = [
   ['KAMPVOGNSDELING', 'Hæren ruller ind i gaden', l => { bossTank(false); bossTank(false); }],
   ['LUFTANGREB', 'Hop og bid dem ned', l => { bossHeli(false); bossHeli(false); bossTank(false); }],
   ['DRAGEN', 'Bid den, når den står på jorden. Et brøl stopper dens ild', l => { G.boss.units.push(spawnDragon()); }],
+  ['DRAGENS FAMILIE', 'Hans kone og to unger vil have hævn. Dræb ungerne først', l => { G.boss.units.push(spawnDragon(1, 0, 0), spawnDragon(2, 1.5, 1.1), spawnDragon(2, -1.5, 2)); }],
   ['GENERALENS KOLONNE', 'Den store kampvogn er hans', l => { bossTank(true); bossTank(false); bossTank(false); bossHeli(false); }],
   ['OPERATION UDRYDDELSE', 'Alt hvad hæren har', l => { bossTank(true); bossHeli(true); for (let i = 0; i < Math.min(l - 2, 3); i++) { bossTank(false); bossHeli(false); } }]];
 function bossTank(big) { const [x, z] = roadSpot(60, 85), t = spawnTank(x, z, big); t.isBoss = true; G.boss.units.push(t); }
@@ -393,7 +404,7 @@ function resolveBite() {
   }
   if (got) { sfx.crunch(); G.shake = Math.max(G.shake, .25); $('eaten').textContent = G.eaten; return; }
   const dmg = biteDmg(p.s);
-  if (dragon && dragon.alive && Math.hypot(dragon.x - p.x, dragon.z - p.z) < reach + 2.3 * dragon.sc && dragon.y < p.y + 3 * p.s) { hurtDragon(dmg); return; }
+  let dg = null, dgd = 1e9; for (const d of dragons) { const dd = Math.hypot(d.x - p.x, d.z - p.z) - 2.3 * d.sc; if (d.alive && !(d.wait > 0) && dd < reach && dd < dgd && d.y < p.y + 3 * p.s) { dg = d; dgd = dd; } } if (dg) { hurtDragon(dmg, dg); return; }
   for (const hl of helis) if (hl.alive && Math.hypot(hl.x - mth.x, hl.z - mth.z) < 4 * hl.sc + p.s * .8 && Math.abs(hl.y - mth.y) < 3.5 * hl.sc + p.s * .8) { damageVehicle(hl, dmg); return; }
   for (const t of tanks) if (t.alive && Math.hypot(t.x - p.x, t.z - p.z) < reach + 3.2 * t.sc) { damageVehicle(t, dmg); return; }
   for (const c of cars) if (c.state === 0 && Math.hypot(c.x - p.x, c.z - p.z) < reach + 1.6 && (c.x - p.x) * fx + (c.z - p.z) * fz > 0) { c.hp -= p.s * (1 + .25 * str()); sfx.metal(1); if (c.hp <= 0) wreck(c, false); else for (let i = 0; i < 8; i++) fire.add(c.x, 1, c.z, (R() - .5) * 8, R() * 6, (R() - .5) * 8, 1, .7, .3, 1, .18, .5, 1); return; }
@@ -404,7 +415,7 @@ function roarBlast() {
   for (let i = 0; i < h.n; i++) { if (h.state[i] > 2) continue; const d = Math.hypot(h.x[i] - p.x, h.z[i] - p.z); if (d > r) continue; if (d < 2.5 + 1.6 * p.s) fling(i, p.x, p.z, 8 + p.s * 2); else if (h.state[i] === 2) h.tm[i] = 2.6 + R(); else { h.state[i] = 1; h.tm[i] = 9; } }
   for (const c of cars) if (c.state === 0 && !c.parked && !c.pol && Math.hypot(c.x - p.x, c.z - p.z) < r) c.v = 0;
   dust(p.x, p.y, p.z, 14, p.s);
-  if (dragon && dragon.state === 'breath' && Math.hypot(dragon.x - p.x, dragon.z - p.z) < r + 6) { dragon.state = 'ground'; dragon.stag = 1.8; dragon.cd = 2.5; banner('ILDEN STOPPET', 'Bid nu', 1.2); }
+  for (const dragon of dragons) if (dragon.state === 'breath' && Math.hypot(dragon.x - p.x, dragon.z - p.z) < r + 6) { dragon.state = 'ground'; dragon.stag = 1.8; dragon.cd = 2.5; banner('ILDEN STOPPET', 'Bid nu', 1.2); }
 }
 function updatePlayer(dt) {
   const p = G.p, k = input.keys; let mx = input.mx + (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), my = input.my + (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
@@ -445,7 +456,7 @@ function die() {
   setTimeout(() => { if (G.mode === 'dead') { $('dead').classList.remove('hide'); $('hud').classList.add('hide'); } }, 1500);
 }
 const fmt = v => v.toFixed(1).replace('.', ',');
-function clearArmy() { for (let i = CIV; i < humans.n; i++) humans.state[i] = 9; for (const t of tanks) scene.remove(t.g); for (const h of helis) scene.remove(h.g); tanks.length = helis.length = shells.length = 0; for (const c of cars) if (c.pol) { c.pol = false; c.state = 3; c.tm = .1; } if (dragon) { scene.remove(dragon.m.root); dragon = null; } flames.length = 0; G.boss = null; $('boss').classList.add('hide'); }
+function clearArmy() { for (let i = CIV; i < humans.n; i++) humans.state[i] = 9; for (const t of tanks) scene.remove(t.g); for (const h of helis) scene.remove(h.g); tanks.length = helis.length = shells.length = 0; for (const c of cars) if (c.pol) { c.pol = false; c.state = 3; c.tm = .1; } for (const d of dragons) scene.remove(d.m.root); dragons.length = 0; dragon = null; flames.length = 0; G.boss = null; $('boss').classList.add('hide'); }
 function resetRun() { // death makes the dinosaur small again; upgrades stay
   const p = G.p, keep = net.keep(); // with a friend still in the city only your own dinosaur starts over
   if (keep) { G.nextBoss -= G.eaten; Object.assign(G, { eaten: 0, gp: 0, runDna: 0, streak: 0, hurt: 0 }); } else { clearArmy(); Object.assign(G, { heat: 0, calm: 0, level: 0, eaten: 0, gp: 0, runDna: 0, streak: 0, nextBoss: 12, hurt: 0 }); }
@@ -483,7 +494,7 @@ function updateHud(dt) {
   $('size').textContent = fmt(2.7 * p.s) + ' m'; $('eaten').textContent = G.eaten; $('dnaRun').textContent = G.runDna; const L = Math.floor(G.heat); pips.forEach((e, i) => e.classList.toggle('on', i < L));
   if (!mapImg) return; const c = 72, zoom = 1.25, k = mapImg.width / (2 * EDGE), g = mctx; g.save(); g.clearRect(0, 0, 144, 144); g.beginPath(); g.arc(c, c, c, 0, 7); g.clip(); g.translate(c, c); g.rotate(cam.yaw + Math.PI); g.scale(zoom, zoom); g.translate(-(p.x + EDGE) * k, -(p.z + EDGE) * k); g.drawImage(mapImg, 0, 0);
   const dot = (x, z, col, r) => { g.fillStyle = col; g.beginPath(); g.arc((x + EDGE) * k, (z + EDGE) * k, r, 0, 7); g.fill(); };
-  for (let i = CIV; i < humans.n; i++) if (humans.state[i] === 2) dot(humans.x[i], humans.z[i], '#ff3b30', 2.2); for (const t of tanks) if (t.alive) dot(t.x, t.z, t.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const h of helis) if (h.alive) dot(h.x, h.z, h.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const cr of cars) if (cr.pol && cr.state === 0) dot(cr.x, cr.z, '#4aa3ff', 3); if (dragon && dragon.alive) dot(dragon.x, dragon.z, '#ffc21a', 6); net.dot(dot);
+  for (let i = CIV; i < humans.n; i++) if (humans.state[i] === 2) dot(humans.x[i], humans.z[i], '#ff3b30', 2.2); for (const t of tanks) if (t.alive) dot(t.x, t.z, t.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const h of helis) if (h.alive) dot(h.x, h.z, h.isBoss ? '#ffc21a' : '#ff3b30', 4.5); for (const cr of cars) if (cr.pol && cr.state === 0) dot(cr.x, cr.z, '#4aa3ff', 3); for (const d of dragons) if (d.alive && !(d.wait > 0)) dot(d.x, d.z, '#ffc21a', d.kind === 2 ? 4 : 6); net.dot(dot);
   g.restore(); g.fillStyle = '#f6e9d2'; g.beginPath(); g.moveTo(c, c - 8); g.lineTo(c + 6, c + 6); g.lineTo(c, c + 2); g.lineTo(c - 6, c + 6); g.fill();
 }
 function drawShop() {
@@ -544,14 +555,14 @@ function frame(now) {
   if (G.mode !== 'pause' && ms < 100) { Q.acc += ms; if (++Q.n >= 50) { const avg = Q.acc / Q.n; Q.acc = Q.n = 0; // keep the frame rate up by lowering sharpness first, then shadows
       if (avg > 24) { if (Q.pr > .75) { Q.pr = Math.max(.75, Q.pr - .2); resize(); } else if (post.on) post.on = false; else if (Q.shadows) setShadows(false); } else if (avg < 14 && Q.pr < Q.cap) { Q.pr = Math.min(Q.cap, Q.pr + .1); resize(); } } }
 }
-const api = window.milas = { net, sfx, Sfx, get dragon() { return dragon; }, City, spawnDragon, G, save, cam, step, render: () => post.render(scene, camera), post, manual: false, startGame, humans, cars, tanks, helis, Q, startBoss, input, renderer };
+const api = window.milas = { net, sfx, Sfx, get dragon() { return dragon; }, dragons, City, spawnDragon, G, save, cam, step, render: () => post.render(scene, camera), post, manual: false, startGame, humans, cars, tanks, helis, Q, startBoss, input, renderer };
 
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('40px "Bowlby One"'), document.fonts.load('600 27px "Barlow Condensed"')]), new Promise(r => setTimeout(r, 1800))]); } catch (e) { }
   city = City.buildCity(scene, noiseTexture()); mapImg = City.drawMap(512);
   scene.add(humans.mesh, carMesh, lightbar, decals.mesh, blood.mesh, fire.mesh, tracers.mesh); wx = weather(pxU, touchDevice); if (wx) scene.add(wx);
   for (let i = 0; i < NCAR; i++) { const c = { i, state: 3, tm: 0, x: 0, z: 0, yaw: 0 }; cars.push(c); carMesh.setColorAt(i, CC.set('#fff')); }
-  dragonModel = new Dragon(); resetRun(); for (const c of cars) placeCar(c, true); for (let i = 0; i < CIV; i++) if (!spawnCiv(i, true)) { humans.state[i] = 9; humans.tm[i] = R() * 2; }
+  dragonModelAt(0); resetRun(); for (const c of cars) placeCar(c, true); for (let i = 0; i < CIV; i++) if (!spawnCiv(i, true)) { humans.state[i] = 9; humans.tm[i] = R() * 2; }
   sfx.init(); // decodes the recordings before the first tap; the tap on Start then switches the sound on
   City.updateFlow(G.p.x, G.p.z); resize(); G.mode = 'menu'; drawShop(); $('start').textContent = 'START'; requestAnimationFrame(t => { last = t; frame(t); });
 }
@@ -561,7 +572,7 @@ gore = net.fx(1, gore); explode = net.fx(2, explode); dust = net.fx(3, dust); de
 banner = net.wrapBanner(banner); dna = net.wrapDna(dna); hurt = net.wrapHurt(hurt); fling = net.wrapFling(fling); shootAt = net.wrapShoot(shootAt);
 resolveBite = net.ask('bite', resolveBite); roarBlast = net.ask('roar', roarBlast); hitBuilding = net.ask('hb', hitBuilding); damageVehicle = net.ask('hv', damageVehicle);
 net.bind({ G, save, City, Dino, humans, cars, carMesh, lightbar, tanks, helis, shells, flames, ruins, blood, fire, tracers, sfx, dino, scene, CIV, NCAR, BOSSES, burnt, $, fmt,
-  get dragon() { return dragon; }, set dragon(v) { dragon = v; }, get dragonModel() { return dragonModel ||= new Dragon(); },
+  dragons, dragonModelAt,
   fx: { 1: (...a) => gore(...a), 2: (...a) => explode(...a), 3: (...a) => dust(...a), 4: (...a) => debris(...a) },
   fn: { banner: (...a) => banner(...a), dna: n => dna(n), hurt: (...a) => hurt(...a), resolveBite: () => resolveBite(), roarBlast: () => roarBlast(), hitBuilding: (r, d) => hitBuilding(r, d), damageVehicle: (v, d) => damageVehicle(v, d),
     spawnTank, spawnHeli, clearArmy, resetRun, toMenu, mapRect, store, drawPlace: () => drawPlace() } });
